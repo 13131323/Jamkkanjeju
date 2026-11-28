@@ -17,7 +17,5 @@ export interface QuizDetailResponse {
   imgUrl?: QuizDetailResponseImgUrl;
   question: string;
   options?: QuizDetailResponseOptions;
-  answer: string;
-  hint: string;
-  explanation: string;
+  hint: string | null;
 }

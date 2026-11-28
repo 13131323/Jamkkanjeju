@@ -32,7 +32,7 @@ type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
 /**
- * POST /api/v1/culture-missions/{cultureMissionId}/progress - 문화 미션 시작/이어하기.
+ * POST /api/v2/culture-missions/{cultureMissionId}/progress - 문화 미션 시작/이어하기.
  * @summary 문화 미션 시작/이어하기
  */
 export const startCultureMissionApiV1CultureMissionsCultureMissionIdProgressPost = (
@@ -42,7 +42,7 @@ export const startCultureMissionApiV1CultureMissionsCultureMissionIdProgressPost
       
       
       return orvalClient<CultureMissionStartResponse | CultureMissionStartResponse>(
-      {url: `/api/v1/culture-missions/${cultureMissionId}/progress`, method: 'POST', signal
+      {url: `/api/v2/culture-missions/${cultureMissionId}/progress`, method: 'POST', signal
     },
       options);
     }
@@ -95,7 +95,7 @@ export const useStartCultureMissionApiV1CultureMissionsCultureMissionIdProgressP
       return useMutation(mutationOptions, queryClient);
     }
     /**
- * PATCH /api/v1/culture-missions/{cultureMissionProgressId}/progress - 문화 미션 진행도 저장.
+ * PATCH /api/v2/culture-missions/{cultureMissionProgressId}/progress - 문화 미션 진행도 저장.
  * @summary 문화 미션 진행도 저장
  */
 export const saveCultureMissionProgressApiV1CultureMissionsCultureMissionProgressIdProgressPatch = (
@@ -106,7 +106,7 @@ export const saveCultureMissionProgressApiV1CultureMissionsCultureMissionProgres
       
       
       return orvalClient<CultureMissionProgressSaveResponse>(
-      {url: `/api/v1/culture-missions/${cultureMissionProgressId}/progress`, method: 'PATCH',
+      {url: `/api/v2/culture-missions/${cultureMissionProgressId}/progress`, method: 'PATCH',
       headers: {'Content-Type': 'application/json', },
       data: cultureMissionProgressSaveRequest,
         params
@@ -162,7 +162,7 @@ export const useSaveCultureMissionProgressApiV1CultureMissionsCultureMissionProg
       return useMutation(mutationOptions, queryClient);
     }
     /**
- * PATCH /api/v1/culture-missions/{cultureMissionProgressId}/progress/stop - 문화 미션 중단.
+ * PATCH /api/v2/culture-missions/{cultureMissionProgressId}/progress/stop - 문화 미션 중단.
  * @summary 문화 미션 중단
  */
 export const stopCultureMissionProgressApiV1CultureMissionsCultureMissionProgressIdProgressStopPatch = (
@@ -172,7 +172,7 @@ export const stopCultureMissionProgressApiV1CultureMissionsCultureMissionProgres
       
       
       return orvalClient<CultureMissionStopResponse>(
-      {url: `/api/v1/culture-missions/${cultureMissionProgressId}/progress/stop`, method: 'PATCH',
+      {url: `/api/v2/culture-missions/${cultureMissionProgressId}/progress/stop`, method: 'PATCH',
         params
     },
       options);

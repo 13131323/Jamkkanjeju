@@ -8,7 +8,7 @@
 /**
  * PATCH /api/v1/culture-missions/{cultureMissionProgressId}/progress 요청 Body.
 
-정답 여부는 프론트 판정 결과를 그대로 신뢰한다. (백엔드에서 정답을 재검증하지 않는다)
+답변 문자열을 서버에서 채점한다. 객관식도 선택지 문자열을 전달한다.
  */
 export interface CultureMissionProgressSaveRequest {
   /**
@@ -16,6 +16,6 @@ export interface CultureMissionProgressSaveRequest {
    * @minimum 1
    */
   quizIndex: number;
-  /** 사용자가 해당 퀴즈를 맞혔는지 여부 */
-  isCorrect: boolean;
+  /** 사용자가 제출한 답변 */
+  answer: string;
 }

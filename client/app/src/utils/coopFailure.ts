@@ -11,6 +11,7 @@ import { readApiErrorCode, readApiErrorStatus } from '@/utils/apiError';
 export type CoopFailure =
   /** 방이 사라졌거나 내가 그 방의 참여자가 아니다. 화면에 남을 이유가 없다 */
   | 'gone'
+  | 'location-required'
   /** 이미 끝난 미션 */
   | 'already-completed'
   /** 정원이 찼다(참여 요청) */
@@ -39,6 +40,7 @@ export function resolveCoopFailure(error: unknown): CoopFailure {
   if (readApiErrorStatus(error) === HTTP_TOO_MANY_REQUESTS) return 'rate-limited';
 
   switch (readApiErrorCode(error)) {
+    case 'COOPERATIVE_MISSION_INACTIVE':
     case ERROR_CODE.COOPERATIVE_MISSION_PROGRESS_NOT_FOUND:
     case ERROR_CODE.COOPERATIVE_MISSION_PARTICIPANT_NOT_FOUND:
       // 방장이 마지막으로 나가면 진행도 자체가 소프트 딜리트된다. 거절당하면 내 참여자 행이 사라진다.
@@ -66,6 +68,7 @@ export function resolveCoopFailure(error: unknown): CoopFailure {
 /** 실패별 안내 문구. 정원 초과는 사용자 지시로 미션 홈에서 토스트로 띄운다 */
 export const COOP_FAILURE_MESSAGE: Record<CoopFailure, string> = {
   gone: '미션 방이 사라졌어요.',
+  'location-required': '위치 권한을 허용한 뒤 다시 참여해주세요.',
   'already-completed': '이미 끝난 미션이에요.',
   full: '정원이 초과되었어요.',
   'join-closed': '이미 시작한 미션이라 참여할 수 없어요.',

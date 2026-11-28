@@ -18,7 +18,6 @@ import {
 
 function progress(participantId: number, overrides: Partial<RoleProgress> = {}): RoleProgress {
   return {
-    roleProgressId: participantId * 10,
     participantId,
     participantName: `참여자${participantId}`,
     roleCardId: participantId,

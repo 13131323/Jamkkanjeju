@@ -6,7 +6,7 @@
  */
 
 /**
- * POST .../role-progresses/{roleProgressId}/verification 정상 응답.
+ * POST .../role-progresses/{roleCardId}/verification 정상 응답.
 
 인증 실패는 오류가 아니라 판정 결과이므로 `200` 으로 `is_verified: false` 를 반환한다.
 갱신된 역할 상태는 상태 조회 API 폴링으로 확인한다.

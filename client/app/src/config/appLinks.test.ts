@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, URL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { APP_SCHEME, COOP_INVITE_APP_LINK_HOST, COOP_INVITE_APP_PATH, COOP_INVITE_PATH } from './inviteUrl';
 

@@ -1,8 +1,11 @@
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import * as Location from 'expo-location';
+import { applyAdminPosition } from '@/store/adminLocation';
 import { AppState } from 'react-native';
 import { wasApiErrorNotified, COOP_STEP, type CoopMissionProgressResponse, type JoinCoopMissionResponse, type RoleCard, type RoleProgress } from '@packages/shared';
 import {
+  getCooperativeMissionStatusApiV1CooperativeMissionsMissionProgressIdProgressGet as fetchCoopStatus,
   getGetCooperativeMissionStatusApiV1CooperativeMissionsMissionProgressIdProgressGetQueryKey as coopStatusQueryKey,
   useAcceptJoinRequestApiV1CooperativeMissionsMissionProgressIdParticipantsParticipantIdAcceptPatch as useAcceptJoinRequestMutation,
   useGetCooperativeMissionStatusApiV1CooperativeMissionsMissionProgressIdProgressGet as useCoopStatusQuery,
@@ -21,9 +24,9 @@ import { resolveCoopFailure, shouldRetryCoopStatus, type CoopFailure } from '@/u
 import { remainingRoleAssignTargets } from '@/utils/coopRole';
 import { randomRoleAssignments } from '@/utils/coopRoleAssignment';
 import { mergeCoopStatus } from '@/utils/coopStatusMerge';
-import { coopPollIntervalMs, isCoopAssigningRoles } from '@/utils/coopStep';
+import { coopPollIntervalMs } from '@/utils/coopStep';
 import { coopTrace } from '@/utils/coopTrace';
-import { activeParticipants, findHost, soleParticipantId } from '@/utils/party';
+import { activeParticipants } from '@/utils/party';
 
 /**
  * 협동 미션의 서버 연결 한 곳.
@@ -99,7 +102,7 @@ export function useCoopMissionRoom() {
    *
    * **서버가 필수로 요구한다.** 빠뜨리면 `400 INVALID_REQUEST`로 폴링이 통째로 막히고,
    * 그러면 `currentStep`을 영원히 못 받아 단계가 올라가도 화면이 그 자리에 멈춘다.
-   * 4단계의 다음 장소 거리(`distanceMeter`)도 이 좌표로 계산된다.
+   * 3단계의 다음 장소 거리(`distanceMeter`)도 이 좌표로 계산된다.
    *
    * 권한은 미션 인트로가 이미 받아 뒀다. 좌표를 못 읽으면 폴링을 시작하지 않는다 —
    * 아무 값이나 넣어 보내면 엉뚱한 곳을 기준으로 거리가 계산된다.
@@ -118,7 +121,10 @@ export function useCoopMissionRoom() {
        * 주기가 그대로 돌아 같은 속도로 계속 두드리게 된다. 다음 응답이 성공하면 error가 지워져
        * 간격은 저절로 2초로 돌아온다.
        */
-      refetchInterval: (query) => coopPollIntervalMs(query.state.data?.currentStep, { foreground, rateLimited: resolveCoopFailure(query.state.error) === 'rate-limited' }),
+      refetchInterval: (query) =>
+        ['gone', 'already-completed'].includes(resolveCoopFailure(query.state.error))
+          ? false
+          : coopPollIntervalMs(query.state.data?.currentStep, { foreground, rateLimited: resolveCoopFailure(query.state.error) === 'rate-limited' }),
       // 방이 사라졌거나 429면 다시 물어도 같은 답이다. 기본 재시도(3회)를 두면 2초 폴링이 실패마다 요청을 쌓는다.
       retry: shouldRetryCoopStatus,
       /**
@@ -160,7 +166,7 @@ export function useCoopMissionRoom() {
   const hasServerParticipants = status?.participants != null;
   const roleProgresses = status?.roleProgresses ?? NO_ROLE_PROGRESSES;
   const currentStep = status?.currentStep ?? null;
-  // 1단계 폴링 응답에는 역할 카드가 없다. 방 생성 응답에서 받아 둔 값이 그 구멍을 메운다.
+  // 1·2단계 상태 응답에 역할 카드가 포함된다. 첫 조회 전에는 진입 시 저장한 값을 쓴다.
   const roleCards: RoleCard[] = status?.roleCards ?? storedRoleCards;
 
   // 폴링이 조용히 실패하면 "가짜 팀원이 안 보인다"와 "서버 응답을 못 받고 있다"가 화면에서
@@ -261,39 +267,7 @@ export function useCoopMissionRoom() {
     [rejectMutation, missionProgressId, refreshStatus],
   );
 
-  /**
-   * 초대 "다음" — 역할을 랜덤으로 나눠 **전부 저장한 뒤에** 재료 찾기로 넘긴다.
-   *
-   * 역할 선택 화면이 없어져 배정이 여기서 한 번에 일어난다. 순서가 중요하다:
-   *
-   *   랜덤 매칭 → 참여자마다 PUT role-assignments → PATCH progress(2단계) → PATCH progress(3단계)
-   *   → 상태 다시 읽기
-   *
-   * **3단계까지 올려야 한다.** 사진 인증 API가 `current_step`이 3이 아니면
-   * `409 COOPERATIVE_MISSION_STEP_NOT_ALLOWED`로 거절한다 — 2단계에 멈춘 방은 아무도 인증을
-   * 못 한다. 2를 건너뛰지 않는 이유는 서버 단계 정의(2 = 역할 배정, 3 = 미션 수행)를 그대로
-   * 따라가기 위해서다. 배정이 방금 끝났으므로 2를 지나는 것이 맞고, 서버가 순차 전이를
-   * 검사하더라도 안전하다.
-   *
-   * **그 사이의 2단계가 화면을 넘기지 않는다.** 폴링이 중간의 2단계를 먼저 읽어도 모두 초대
-   * 화면에 머문다 — 2단계는 초대 화면에 매핑돼 있다(coopStep.ts의 `coopScreenForStep`).
-   * 예전에는 2와 3이 모두 재료 찾기여서, 이 함수가 아직 배정을 저장하는 중인데 팀원들이
-   * **역할이 비어 있는 재료 찾기 화면**으로 먼저 넘어갔다(그 시점 응답은 `roleProgresses: []`다).
-   * 그래도 배정은 여전히 순차로 기다린다 — 한꺼번에 던지면 하나가 실패했을 때 어디까지 저장됐는지
-   * 알 수 없고, 서버도 진행도 row를 잠그고 처리하므로 동시 요청이 이득이 아니다.
-   *
-   * 화면 이동은 여기서 하지 않는다. `currentStep`이 바뀐 것을 보고 초대 화면의 effect가 옮긴다 —
-   * 방장과 팀원이 같은 경로로 움직여야 두 화면이 갈라지지 않는다.
-   *
-   * **중간에 끊긴 배정을 이어서 되살릴 수 있다.** 이 함수는 세 요청을 순서대로 보내는데,
-   * 그중 하나가 실패하면 방이 2단계에 남는다 — 역할이 하나도 없거나 일부만 배정된 상태다.
-   * 예전에는 그 방에 다시 들어와도 "다음"이 영구히 잠겨(초대 화면의 CTA가 2단계면 무조건 잠겼다)
-   * **앞으로 갈 수단이 아예 없었다**(실기기에서 확인 — 이어하기가 2단계에서 멈췄다).
-   *
-   * 그래서 재시도를 **덮어쓰지 않게** 만든다. 이미 역할을 받은 사람과 이미 쓰인 카드는 손대지 않고
-   * 남은 사람에게 남은 카드만 나눠 준다. 재시도가 새로 섞어 버리면 같은 사람이 다른 카드로 옮겨
-   * 앞서 저장된 카드에 유령 배정이 남는다(`PUT`은 카드 단위라 옛 행이 지워지지 않는다).
-   */
+  /** 초대 단계에서 역할을 저장한 뒤 수행 단계(2)로 이동한다. */
   const assignRolesAndAdvance = useCallback(async (): Promise<CoopActionResult> => {
     if (missionProgressId === null) return { ok: false, failure: 'retryable' };
 
@@ -312,10 +286,10 @@ export function useCoopMissionRoom() {
     const assignments = randomRoleAssignments(targets.participants, targets.roleCards);
 
     // 배정할 것이 없으면 단계를 올리지 않는다 — 역할 없는 재료 찾기 화면은 아무것도 할 수 없다.
-    // 역할 카드는 방 생성 응답에만 담겨 오므로(1단계 폴링은 null), 그 응답을 놓치면 여기가 빈다.
+    // 상태 조회가 아직 역할 카드를 받지 못했다면 수행 단계로 이동하지 않는다.
     //
-    // **이미 배정이 저장돼 있으면 예외다.** 그때 남은 일은 3단계로 올리는 것뿐이라 계속 진행한다 —
-    // `PUT`까지 끝내고 마지막 `PATCH(3)`에서 끊긴 방이 정확히 이 경우다.
+    // **이미 배정이 저장돼 있으면 예외다.** 그때 남은 일은 2단계로 올리는 것뿐이라 계속 진행한다 —
+    // `PUT`까지 끝내고 마지막 `PATCH(2)`에서 끊긴 방이 정확히 이 경우다.
     if (assignments.length === 0 && savedProgresses.length === 0) {
       coopTrace('assign:빈 배정', { participants: participants.length, real: targets.participants.length, roleCards: targets.roleCards.length });
       return { ok: false, failure: 'retryable' };
@@ -324,18 +298,6 @@ export function useCoopMissionRoom() {
     coopTrace('assign:시작', { missionProgressId, assignments: assignments.length, saved: savedProgresses.length, currentStep });
 
     try {
-      // 1) 역할 배정 단계로 먼저 올린다.
-      //    **배정보다 단계 이동이 앞선다** — 서버 단계 정의가 2 = 역할 배정이라,
-      //    1단계인 채로 배정을 보내면 "지금 단계에서는 할 수 없다"(409)로 거절된다.
-      //
-      //    **이미 2단계면 보내지 않는다.** 끊긴 배정을 이어서 하는 경우인데, 서버가 같은 단계로의
-      //    전이를 거절하면(순차 전이 검사) 그 한 번 때문에 복구 자체가 막힌다.
-      if (!isCoopAssigningRoles(currentStep)) {
-        await saveProgressMutation.mutateAsync({ missionProgressId, data: { currentStep: COOP_STEP.ROLE_ASSIGNMENT } });
-      }
-
-      // 2) 배정을 순차로 저장한다. 한꺼번에 던지면 하나가 실패했을 때 어디까지 저장됐는지 알 수 없고,
-      //    서버도 진행도 row를 잠그고 처리하므로 동시 요청이 이득이 아니다.
       for (const assignment of assignments) {
         await saveRoleAssignmentMutation.mutateAsync({
           missionProgressId,
@@ -344,14 +306,15 @@ export function useCoopMissionRoom() {
         });
       }
 
-      // 3) 미션 수행 단계로 올린다. 사진 인증은 3단계에서만 받는다.
+      // 배정을 모두 저장한 뒤 수행 단계(2)로 이동한다.
       await saveProgressMutation.mutateAsync({ missionProgressId, data: { currentStep: COOP_STEP.MISSION } });
 
       // 이동은 폴링이 아니라 이 재조회가 끌어온다. 여기서 기다려야 다음 화면이 배정된 역할을 갖고 시작한다.
       await refreshStatus();
-      coopTrace('assign:완료(3단계 저장·재조회까지)');
+      coopTrace('assign:완료(2단계 저장·재조회까지)');
       return { ok: true };
     } catch (error) {
+      await refreshStatus();
       coopTrace('assign:실패', { detail: describeApiError(error) });
       return { ok: false, failure: resolveCoopFailure(error), detail: describeApiError(error), apiErrorNotified: wasApiErrorNotified(error) };
     }
@@ -380,11 +343,11 @@ export function useCoopMissionRoom() {
    * 갱신된 `itemImgUrl`과 역할 상태는 이 응답이 주지 않는다. 상태 조회로 확인한다(계약 명시).
    */
   const verifyMyRole = useCallback(
-    async (roleProgressId: number, itemImage: Blob): Promise<CoopVerifyResult> => {
+    async (roleCardId: number, itemImage: Blob): Promise<CoopVerifyResult> => {
       if (missionProgressId === null) return { ok: false, failure: 'retryable' };
 
       try {
-        const { isVerified } = await verifyRoleMutation.mutateAsync({ missionProgressId, roleProgressId, data: { itemImage } });
+        const { isVerified } = await verifyRoleMutation.mutateAsync({ missionProgressId, roleCardId, data: { itemImage } });
         // 실패해도 상태를 다시 읽는다 — 그 사이 팀원이 인증을 마쳤을 수 있다.
         await refreshStatus();
         return { ok: true, verified: isVerified };
@@ -422,7 +385,8 @@ export function useCoopMissionRoom() {
   const leaveRoom = useCallback(async () => {
     if (missionProgressId === null) return;
     await leaveMutation.mutateAsync({ missionProgressId });
-  }, [missionProgressId, leaveMutation]);
+    await queryClient.cancelQueries({ queryKey: coopStatusQueryKey(missionProgressId) });
+  }, [missionProgressId, leaveMutation, queryClient]);
 
   return {
     status,
@@ -457,42 +421,31 @@ export function useCoopMissionRoom() {
   };
 }
 
-/**
- * 방 만들기·이어하기.
- *
- * 서버는 신규 201 / 이어하기 200으로 구분하지만 클라이언트는 같게 다룬다 — 응답 구조가 같다.
- * 어디로 갈지는 호출부(`useEnterCoopRoom`)가 정하는데, `currentStep`만으로는 부족하다:
- * **이미 끝난 진행도를 그대로 돌려주는 경우**가 있어 `missionProgressStatus`를 먼저 본다
- * (coopStep.ts의 `coopEntryOutcome`).
- *
- * 이름이 "방장"을 뜻하지 않는다는 점에 주의한다. 이 요청이 어떤 진행도를 돌려주는지는 서버가
- * 정하고, 응답은 내가 그 방에서 HOST인지 MEMBER인지 알려 주지 않는다(`currentParticipant`가 없다).
- */
+/** 공통 미션 ID로 시작한 뒤 GET 상태를 읽어 신원·역할·이동할 단계를 채운다. 완료 후 재시작은 새 팀이다. */
 export function useStartCoopMission() {
   const enterRoom = useCoopPartyStore((state) => state.enterRoom);
   const mutation = useStartCoopMissionMutation();
+  const queryClient = useQueryClient();
 
   const start = useCallback(
     async (cooperativeMissionId: number) => {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== 'granted') throw new Error('위치 권한이 필요해요.');
+      const position = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
+      const coords = applyAdminPosition(position.coords);
       const started = await mutation.mutateAsync({ cooperativeMissionId });
-      coopTrace('시작:응답', {
-        missionProgressId: started.missionProgressId,
-        currentStep: started.currentStep,
-        participants: started.participants.length,
-        host: findHost(started.participants)?.participantId ?? null,
-        roleCards: started.roleCards.length,
-      });
+      const status = await fetchCoopStatus(started.cooperativeMissionProgressId, { latitude: coords.latitude, longitude: coords.longitude });
+      queryClient.setQueryData(coopStatusQueryKey(started.cooperativeMissionProgressId, { latitude: coords.latitude, longitude: coords.longitude }), status);
       enterRoom({
-        missionProgressId: started.missionProgressId,
+        missionProgressId: started.cooperativeMissionProgressId,
         teamToken: started.teamToken,
-        myParticipantId: soleParticipantId(started.participants),
-        roleCards: started.roleCards,
-        // 첫 폴링 전까지 초대 화면이 그릴 목록. 방장 본인이 여기 들어 있다.
-        participants: started.participants,
+        myParticipantId: status.currentParticipant?.participantId ?? null,
+        roleCards: status.roleCards ?? [],
+        participants: status.participants ?? [],
       });
-      return started;
+      return status;
     },
-    [mutation, enterRoom],
+    [mutation, enterRoom, queryClient],
   );
 
   return { start, isStarting: mutation.isPending, isError: mutation.isError };
@@ -523,9 +476,11 @@ export function useJoinCoopMission() {
   const join = useCallback(
     async (teamToken: string): Promise<JoinCoopMissionResult> => {
       try {
+        const permission = await Location.requestForegroundPermissionsAsync();
+        if (permission.status !== 'granted') return { ok: false, failure: 'location-required' };
         const joined = await mutation.mutateAsync({ data: { teamToken } });
         enterRoom({
-          missionProgressId: joined.missionProgressId,
+          missionProgressId: joined.cooperativeMissionProgressId,
           teamToken,
           myParticipantId: joined.participantId,
         });

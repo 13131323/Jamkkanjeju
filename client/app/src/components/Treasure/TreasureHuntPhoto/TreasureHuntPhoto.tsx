@@ -6,7 +6,6 @@ import { TreasureHeader } from '@/components/Treasure/TreasureHeader/TreasureHea
 import { TreasureProgressCard } from '@/components/Treasure/TreasureProgressCard/TreasureProgressCard';
 import { Treasure } from '@/constants/treasureHunt';
 import { useSavePictureWithCharacterApiV1TreasureMissionsPicturesWithCharacterPost } from '@/services/api/treasure-mission/treasure-mission';
-import { toKstTimestamp } from '@/utils/kstTimestamp';
 import { PROGRESS_CARD_TOP_OFFSET, treasureHuntPhotoStyles as styles } from './styles';
 
 interface TreasureHuntPhotoProps {
@@ -72,7 +71,7 @@ export function TreasureHuntPhoto({ treasure, characterId, characterName, charac
    * 임시 파일 정리까지 맡는다(파일을 만든 쪽이 치우는 게 맞다).
    */
   const handleUpload = useCallback(
-    async (uri: string, takenAt: Date) => {
+    async (uri: string) => {
       await savePictureWithCharacter({
         data: {
           // 생성 타입의 picture는 OpenAPI multipart 스키마에서 온 `Blob`이다. RN에는 file:// URI로
@@ -82,8 +81,6 @@ export function TreasureHuntPhoto({ treasure, characterId, characterName, charac
           // 생성 파일(src/services/api/**)은 `pnpm generate`가 덮어쓰므로 고칠 수 없고, 생성 타입을
           // 넓히면 다른 호출부에서 진짜 Blob이 아닌 값이 조용히 통과한다. 그래서 여기서만 좁게 캐스팅한다.
           picture: toReactNativeFilePart(uri) as unknown as Blob,
-          // 서버는 offset이 붙은 값을 400으로 거절하고 값 자체를 KST로 간주한다(utils/kstTimestamp.ts)
-          takenAt: toKstTimestamp(takenAt),
         },
       });
     },
@@ -112,12 +109,7 @@ export function TreasureHuntPhoto({ treasure, characterId, characterName, charac
       // 진행도 카드는 보물을 찾는 중일 때만 그린다(showProgress prop 주석)
       cameraOverlay={
         showProgress ? (
-          <TreasureProgressCard
-            foundCount={foundCount}
-            totalCount={totalCount}
-            backgroundColor="rgba(0, 0, 0, 0.7)"
-            style={[styles.progressCard, { top: insets.top + PROGRESS_CARD_TOP_OFFSET }]}
-          />
+          <TreasureProgressCard foundCount={foundCount} totalCount={totalCount} backgroundColor="rgba(0, 0, 0, 0.7)" style={[styles.progressCard, { top: insets.top + PROGRESS_CARD_TOP_OFFSET }]} />
         ) : undefined
       }
       onCaptured={onCaptured}

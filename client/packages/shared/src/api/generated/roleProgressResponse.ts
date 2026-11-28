@@ -11,7 +11,6 @@ import type { RoleProgressResponseItemImgUrl } from './roleProgressResponseItemI
  * 참여자에게 배정된 역할과 그 진행 상태.
  */
 export interface RoleProgressResponse {
-  roleProgressId: number;
   participantId: number;
   participantName: string;
   roleCardId: number;

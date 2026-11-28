@@ -22,7 +22,6 @@ function card(roleCardId: number): RoleCard {
 
 function progress(participantId: number): RoleProgress {
   return {
-    roleProgressId: participantId * 10,
     participantId,
     participantName: `참여자${participantId}`,
     roleCardId: participantId,

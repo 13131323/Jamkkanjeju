@@ -6,7 +6,7 @@
  */
 
 /**
- * POST .../role-progresses/{roleProgressId}/verification 요청 Body.
+ * POST .../role-progresses/{roleCardId}/verification 요청 Body.
 
 `multipart/form-data` 로 받는다. 사진 형식/크기 검증은 파일 내용을 봐야 하므로
 스키마가 아니라 service 에서 처리한다.

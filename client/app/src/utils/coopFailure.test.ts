@@ -5,6 +5,11 @@ import { COOP_FAILURE_MESSAGE, coopInviteFailureMessage, resolveCoopFailure, sho
 const apiError = (code: string) => ({ response: { data: { code } } });
 
 describe('resolveCoopFailure', () => {
+  it('비활성 미션은 방을 닫고 재시도하지 않는다', () => {
+    const error = apiError('COOPERATIVE_MISSION_INACTIVE');
+    expect(resolveCoopFailure(error)).toBe('gone');
+    expect(shouldRetryCoopStatus(0, error)).toBe(false);
+  });
   it('진행도가 없으면 gone — 마지막 ACCEPTED 참가자가 나가면 진행도 자체가 삭제된다', () => {
     expect(resolveCoopFailure(apiError('COOPERATIVE_MISSION_PROGRESS_NOT_FOUND'))).toBe('gone');
   });

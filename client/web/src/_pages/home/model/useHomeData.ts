@@ -7,8 +7,10 @@ import { toHomeMissionCards, type HomeMissionCard } from '@packages/shared';
 import type { GeneratedApi } from '@packages/shared';
 import { useCurrentCoords } from '@entities/location';
 import { orvalClient } from '@shared/api/axios/instance';
+import type { HomeMaintenance, HomeResponse } from '@shared/api/home';
 import { resolveHomeQueryCoords } from './homeQueryCoords';
 import { selectVisibleProgressMissions } from './progressMissions';
+import { isServiceUnavailable } from '@packages/shared';
 
 export interface HomeDataResult {
   missionCards: HomeMissionCard[];
@@ -16,6 +18,7 @@ export interface HomeDataResult {
   progressMissions: GeneratedApi.ProgressMission[];
   guestbookCount: number;
   characterImgUrl: string | null;
+  maintenance: HomeMaintenance | null;
   isPending: boolean;
   isError: boolean;
   /** 조회 실패 표시의 "다시 시도"가 쓴다 */
@@ -31,6 +34,7 @@ const MAX_RETRY = 2;
  * orval이 TError를 ErrorResponse로 선언하지만 실제로 거부되는 값은 AxiosError다.
  */
 function shouldRetryHome(failureCount: number, error: unknown): boolean {
+  if (isServiceUnavailable(error) || (error as { code?: string } | null)?.code === 'ERR_CANCELED') return false;
   const status = isAxiosError(error) ? error.response?.status : undefined;
   if (status !== undefined && status >= 400 && status < 500) return false;
   return failureCount < MAX_RETRY;
@@ -45,7 +49,7 @@ export function useHomeData(): HomeDataResult {
   const { data, isPending, isError, refetch } = useQuery({
     queryKey: ['/api/v2/users/me/home', params],
     queryFn: ({ signal }) =>
-      orvalClient<GeneratedApi.HomeResponse>({
+      orvalClient<HomeResponse>({
         url: '/api/v2/users/me/home',
         method: 'GET',
         params,
@@ -68,6 +72,7 @@ export function useHomeData(): HomeDataResult {
     progressMissions,
     guestbookCount: data?.guestbookCount ?? 0,
     characterImgUrl: data?.characterImgUrl ?? null,
+    maintenance: data?.maintenance ?? null,
     isPending,
     isError,
     refetch,

@@ -16,6 +16,7 @@ function AlertTriangleIcon() {
 
 export interface MissionCancelModalProps {
   visible: boolean;
+  allowAbandon?: boolean;
   /**
    * "잠깐 쉴게요" — 진행도를 마지막으로 한 번 더 보낸 뒤 intro로 돌아간다.
    * 전송은 호출부가 한다(화면마다 저장할 데이터가 다르다).
@@ -37,7 +38,7 @@ export interface MissionCancelModalProps {
  * (퀴즈 답안 / 보물 획득 목록 / 협동 진행도) 선택 결과만 알리고 전송은 각 화면이 한다.
  * 전송 로직을 여기 넣으면 모달이 미션 종류를 알아야 하고, 미션이 늘 때마다 모달이 커진다.
  */
-export function MissionCancelModal({ visible, onPause, onAbandon, onClose }: MissionCancelModalProps) {
+export function MissionCancelModal({ visible, onPause, onAbandon, onClose, allowAbandon = true }: MissionCancelModalProps) {
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
       {/* 스크림 탭이 "계속하기"다 — 닫기 버튼은 두지 않는다(사용자 지시). 하드웨어 백도 같은 경로다 */}
@@ -49,7 +50,7 @@ export function MissionCancelModal({ visible, onPause, onAbandon, onClose }: Mis
           </View>
 
           <Text style={styles.title}>미션을 그만하시겠습니까?</Text>
-          <Text style={styles.subtitle}>{'쉬면 진행 내용이 저장되지만,\n포기하면 지금까지의 기록이 사라져요.'}</Text>
+          <Text style={styles.subtitle}>{allowAbandon ? '쉬면 진행 내용이 저장되지만,\n포기하면 지금까지의 기록이 사라져요.' : '진행 내용은 저장돼요.\n미션 수행 중에는 팀에서 나갈 수 없어요.'}</Text>
 
           {/* 디자인이 두 버튼의 폭을 내용에 맞춰 121 / 135로 다르게 잡았다.
               Button은 폭을 받지 않으므로 감싼 View가 폭을 정하고 Button이 그 안을 채운다.
@@ -59,9 +60,11 @@ export function MissionCancelModal({ visible, onPause, onAbandon, onClose }: Mis
             <View style={styles.pauseSlot}>
               <Button type="outline" size="sm" color="cool-neutral" bold text="잠깐 쉴게요" onPress={onPause} />
             </View>
-            <View style={styles.abandonSlot}>
-              <Button size="sm" color="cool-neutral" bold text="포기 할래요" onPress={onAbandon} />
-            </View>
+            {allowAbandon && (
+              <View style={styles.abandonSlot}>
+                <Button size="sm" color="cool-neutral" bold text="포기 할래요" onPress={onAbandon} />
+              </View>
+            )}
           </View>
         </Pressable>
       </Pressable>

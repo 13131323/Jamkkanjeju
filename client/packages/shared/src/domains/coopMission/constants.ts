@@ -11,17 +11,11 @@ import type { MissionStatus, ParticipantRole, ParticipantStatus } from '../../ap
 /** 한 방에 참여할 수 있는 최대 인원. Penpot 설계 메모 "1~6명사이 참여" */
 export const MAX_PARTY_SIZE = 6;
 
-/**
- * 서버가 관리하는 협동 미션 단계.
- *
- * 화면은 이 값 그대로가 아니라 `coopScreenForStep`(app)이 정하는 3화면으로 접힌다 —
- * 역할을 랜덤 배정하게 되면서 역할 배정 화면이 없어졌고, 2·3단계가 모두 재료 찾기다.
- */
+/** v2: 1 = 초대·역할 배정, 2 = 수행, 3 = 완료. */
 export const COOP_STEP = {
   INVITE: 1,
-  ROLE_ASSIGNMENT: 2,
-  MISSION: 3,
-  COMPLETE: 4,
+  MISSION: 2,
+  COMPLETE: 3,
 } as const;
 
 export type CoopStep = (typeof COOP_STEP)[keyof typeof COOP_STEP];

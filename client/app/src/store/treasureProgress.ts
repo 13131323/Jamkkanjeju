@@ -73,7 +73,9 @@ export const useTreasureProgressStore = create<TreasureProgressStore>((set, get)
     set((state) =>
       // 같은 진행도를 다시 받은 것(재요청)이면 누적 보상을 유지한다. 다른 진행도면 새 회차라
       // 이전 회차의 보상이 완료 화면에 섞이지 않게 비운다.
-      state.progressId === progressId ? { progressId, treasureCount, foundTreasureIndexes } : { progressId, treasureCount, foundTreasureIndexes, grantedReward: null },
+      state.progressId === progressId && foundTreasureIndexes.length > 0
+        ? { progressId, treasureCount, foundTreasureIndexes }
+        : { progressId, treasureCount, foundTreasureIndexes, grantedReward: null },
     ),
 
   syncSaved: (foundTreasureIndexes, granted) => {
