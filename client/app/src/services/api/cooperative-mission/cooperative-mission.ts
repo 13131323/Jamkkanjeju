@@ -45,7 +45,7 @@ type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
 /**
- * POST /api/v1/cooperative-missions/join-requests - URL로 참여 요청.
+ * POST /api/v2/cooperative-missions/join-requests - URL로 참여 요청.
  * @summary URL로 참여 요청
  */
 export const joinCooperativeMissionApiV1CooperativeMissionsJoinRequestsPost = (
@@ -55,7 +55,7 @@ export const joinCooperativeMissionApiV1CooperativeMissionsJoinRequestsPost = (
       
       
       return orvalClient<JoinCooperativeMissionResponse | JoinCooperativeMissionResponse>(
-      {url: `/api/v1/cooperative-missions/join-requests`, method: 'POST',
+      {url: `/api/v2/cooperative-missions/join-requests`, method: 'POST',
       headers: {'Content-Type': 'application/json', },
       data: joinCooperativeMissionRequest, signal
     },
@@ -110,7 +110,7 @@ export const useJoinCooperativeMissionApiV1CooperativeMissionsJoinRequestsPost =
       return useMutation(mutationOptions, queryClient);
     }
     /**
- * POST /api/v1/cooperative-missions/{cooperativeMissionId}/progress - 협동 미션 시작하기/이어하기.
+ * POST /api/v2/cooperative-missions/{cooperativeMissionId}/progress - 협동 미션 시작하기/이어하기.
  * @summary 협동 미션 시작하기/이어하기
  */
 export const startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPost = (
@@ -120,7 +120,7 @@ export const startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionId
       
       
       return orvalClient<CooperativeMissionStartResponse | CooperativeMissionStartResponse>(
-      {url: `/api/v1/cooperative-missions/${cooperativeMissionId}/progress`, method: 'POST', signal
+      {url: `/api/v2/cooperative-missions/${cooperativeMissionId}/progress`, method: 'POST', signal
     },
       options);
     }
@@ -173,7 +173,7 @@ export const useStartCooperativeMissionApiV1CooperativeMissionsCooperativeMissio
       return useMutation(mutationOptions, queryClient);
     }
     /**
- * PATCH /api/v1/cooperative-missions/{cooperativeMissionProgressId}/participants/{participantId}/accept.
+ * PATCH /api/v2/cooperative-missions/{cooperativeMissionProgressId}/participants/{participantId}/accept.
  * @summary 참여 요청 수락
  */
 export const acceptJoinRequestApiV1CooperativeMissionsMissionProgressIdParticipantsParticipantIdAcceptPatch = (
@@ -183,7 +183,7 @@ export const acceptJoinRequestApiV1CooperativeMissionsMissionProgressIdParticipa
       
       
       return orvalClient<void>(
-      {url: `/api/v1/cooperative-missions/${missionProgressId}/participants/${participantId}/accept`, method: 'PATCH'
+      {url: `/api/v2/cooperative-missions/${missionProgressId}/participants/${participantId}`, method: 'PATCH', headers: {'Content-Type': 'application/json'}, data: {decision: 'ACCEPT'}
     },
       options);
     }
@@ -236,7 +236,7 @@ export const useAcceptJoinRequestApiV1CooperativeMissionsMissionProgressIdPartic
       return useMutation(mutationOptions, queryClient);
     }
     /**
- * DELETE /api/v1/cooperative-missions/{cooperativeMissionProgressId}/participants/me.
+ * DELETE /api/v2/cooperative-missions/{cooperativeMissionProgressId}/participants/me.
  * @summary 협동 미션 나가기
  */
 export const leaveCooperativeMissionApiV1CooperativeMissionsMissionProgressIdParticipantsMeDelete = (
@@ -245,7 +245,7 @@ export const leaveCooperativeMissionApiV1CooperativeMissionsMissionProgressIdPar
       
       
       return orvalClient<CooperativeMissionLeaveResponse>(
-      {url: `/api/v1/cooperative-missions/${missionProgressId}/participants/me`, method: 'DELETE'
+      {url: `/api/v2/cooperative-missions/${missionProgressId}/progress/stop`, method: 'PATCH'
     },
       options);
     }
@@ -298,7 +298,7 @@ export const useLeaveCooperativeMissionApiV1CooperativeMissionsMissionProgressId
       return useMutation(mutationOptions, queryClient);
     }
     /**
- * DELETE /api/v1/cooperative-missions/{cooperativeMissionProgressId}/participants/{participantId}.
+ * DELETE /api/v2/cooperative-missions/{cooperativeMissionProgressId}/participants/{participantId}.
  * @summary 참여 요청 거절
  */
 export const rejectJoinRequestApiV1CooperativeMissionsMissionProgressIdParticipantsParticipantIdDelete = (
@@ -308,7 +308,7 @@ export const rejectJoinRequestApiV1CooperativeMissionsMissionProgressIdParticipa
       
       
       return orvalClient<void>(
-      {url: `/api/v1/cooperative-missions/${missionProgressId}/participants/${participantId}`, method: 'DELETE'
+      {url: `/api/v2/cooperative-missions/${missionProgressId}/participants/${participantId}`, method: 'PATCH', headers: {'Content-Type': 'application/json'}, data: {decision: 'REJECT'}
     },
       options);
     }
@@ -361,7 +361,7 @@ export const useRejectJoinRequestApiV1CooperativeMissionsMissionProgressIdPartic
       return useMutation(mutationOptions, queryClient);
     }
     /**
- * GET /api/v1/cooperative-missions/{cooperativeMissionProgressId}/progress - 협동 미션 상태 조회.
+ * GET /api/v2/cooperative-missions/{cooperativeMissionProgressId}/progress - 협동 미션 상태 조회.
  * @summary 협동 미션 상태 조회
  */
 export const getCooperativeMissionStatusApiV1CooperativeMissionsMissionProgressIdProgressGet = (
@@ -372,7 +372,7 @@ export const getCooperativeMissionStatusApiV1CooperativeMissionsMissionProgressI
       
       
       return orvalClient<CooperativeMissionStatusResponse>(
-      {url: `/api/v1/cooperative-missions/${missionProgressId}/progress`, method: 'GET',
+      {url: `/api/v2/cooperative-missions/${missionProgressId}/progress`, method: 'GET',
         params, signal
     },
       options);
@@ -384,7 +384,7 @@ export const getCooperativeMissionStatusApiV1CooperativeMissionsMissionProgressI
 export const getGetCooperativeMissionStatusApiV1CooperativeMissionsMissionProgressIdProgressGetQueryKey = (missionProgressId?: number,
     params?: GetCooperativeMissionStatusApiV1CooperativeMissionsMissionProgressIdProgressGetParams,) => {
     return [
-    `/api/v1/cooperative-missions/${missionProgressId}/progress`, ...(params ? [params]: [])
+    `/api/v2/cooperative-missions/${missionProgressId}/progress`, ...(params ? [params]: [])
     ] as const;
     }
 
@@ -462,7 +462,7 @@ export function useGetCooperativeMissionStatusApiV1CooperativeMissionsMissionPro
 
 
 /**
- * PATCH /api/v1/cooperative-missions/{cooperativeMissionProgressId}/progress - 협동 미션 진행도 저장.
+ * PATCH /api/v2/cooperative-missions/{cooperativeMissionProgressId}/progress - 협동 미션 진행도 저장.
  * @summary 협동 미션 진행도 저장
  */
 export const saveCooperativeMissionProgressApiV1CooperativeMissionsMissionProgressIdProgressPatch = (
@@ -472,7 +472,7 @@ export const saveCooperativeMissionProgressApiV1CooperativeMissionsMissionProgre
       
       
       return orvalClient<void>(
-      {url: `/api/v1/cooperative-missions/${missionProgressId}/progress`, method: 'PATCH',
+      {url: `/api/v2/cooperative-missions/${missionProgressId}/progress`, method: 'PATCH',
       headers: {'Content-Type': 'application/json', },
       data: cooperativeMissionProgressSaveRequest
     },
@@ -527,7 +527,7 @@ export const useSaveCooperativeMissionProgressApiV1CooperativeMissionsMissionPro
       return useMutation(mutationOptions, queryClient);
     }
     /**
- * PUT /api/v1/cooperative-missions/{cooperativeMissionProgressId}/role-assignments/{roleCardId}.
+ * PUT /api/v2/cooperative-missions/{cooperativeMissionProgressId}/role-assignments/{roleCardId}.
  * @summary 협동 미션 역할 배정 저장
  */
 export const saveRoleAssignmentApiV1CooperativeMissionsMissionProgressIdRoleAssignmentsRoleCardIdPut = (
@@ -538,7 +538,7 @@ export const saveRoleAssignmentApiV1CooperativeMissionsMissionProgressIdRoleAssi
       
       
       return orvalClient<void>(
-      {url: `/api/v1/cooperative-missions/${missionProgressId}/role-assignments/${roleCardId}`, method: 'PUT',
+      {url: `/api/v2/cooperative-missions/${missionProgressId}/role-assignments/${roleCardId}`, method: 'PUT',
       headers: {'Content-Type': 'application/json', },
       data: cooperativeRoleAssignmentSaveRequest
     },
@@ -593,12 +593,12 @@ export const useSaveRoleAssignmentApiV1CooperativeMissionsMissionProgressIdRoleA
       return useMutation(mutationOptions, queryClient);
     }
     /**
- * POST /api/v1/cooperative-missions/{progressId}/role-progresses/{roleProgressId}/verification.
+ * POST /api/v2/cooperative-missions/{progressId}/role-progresses/{roleCardId}/verification.
  * @summary 협동 미션 역할 진행도 저장
  */
 export const verifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProgressesRoleProgressIdVerificationPost = (
     missionProgressId: number,
-    roleProgressId: number,
+    roleCardId: number,
     roleProgressVerificationRequest: RoleProgressVerificationRequest,
  options?: SecondParameter<typeof orvalClient>,signal?: AbortSignal
 ) => {
@@ -607,7 +607,7 @@ export const verifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProg
 formData.append(`itemImage`, roleProgressVerificationRequest.itemImage)
 
       return orvalClient<RoleProgressVerificationResponse>(
-      {url: `/api/v1/cooperative-missions/${missionProgressId}/role-progresses/${roleProgressId}/verification`, method: 'POST',
+      {url: `/api/v2/cooperative-missions/${missionProgressId}/role-progresses/${roleCardId}/verification`, method: 'POST',
       headers: {'Content-Type': 'multipart/form-data', },
        data: formData, signal
     },
@@ -617,8 +617,8 @@ formData.append(`itemImage`, roleProgressVerificationRequest.itemImage)
 
 
 export const getVerifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProgressesRoleProgressIdVerificationPostMutationOptions = <TError = ErrorResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProgressesRoleProgressIdVerificationPost>>, TError,{missionProgressId: number;roleProgressId: number;data: RoleProgressVerificationRequest}, TContext>, request?: SecondParameter<typeof orvalClient>}
-): UseMutationOptions<Awaited<ReturnType<typeof verifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProgressesRoleProgressIdVerificationPost>>, TError,{missionProgressId: number;roleProgressId: number;data: RoleProgressVerificationRequest}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProgressesRoleProgressIdVerificationPost>>, TError,{missionProgressId: number;roleCardId: number;data: RoleProgressVerificationRequest}, TContext>, request?: SecondParameter<typeof orvalClient>}
+): UseMutationOptions<Awaited<ReturnType<typeof verifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProgressesRoleProgressIdVerificationPost>>, TError,{missionProgressId: number;roleCardId: number;data: RoleProgressVerificationRequest}, TContext> => {
 
 const mutationKey = ['verifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProgressesRoleProgressIdVerificationPost'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -630,10 +630,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProgressesRoleProgressIdVerificationPost>>, {missionProgressId: number;roleProgressId: number;data: RoleProgressVerificationRequest}> = (props) => {
-          const {missionProgressId,roleProgressId,data} = props ?? {};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof verifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProgressesRoleProgressIdVerificationPost>>, {missionProgressId: number;roleCardId: number;data: RoleProgressVerificationRequest}> = (props) => {
+          const {missionProgressId,roleCardId,data} = props ?? {};
 
-          return  verifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProgressesRoleProgressIdVerificationPost(missionProgressId,roleProgressId,data,requestOptions)
+          return  verifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProgressesRoleProgressIdVerificationPost(missionProgressId,roleCardId,data,requestOptions)
         }
 
         
@@ -649,11 +649,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * @summary 협동 미션 역할 진행도 저장
  */
 export const useVerifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProgressesRoleProgressIdVerificationPost = <TError = ErrorResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProgressesRoleProgressIdVerificationPost>>, TError,{missionProgressId: number;roleProgressId: number;data: RoleProgressVerificationRequest}, TContext>, request?: SecondParameter<typeof orvalClient>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof verifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProgressesRoleProgressIdVerificationPost>>, TError,{missionProgressId: number;roleCardId: number;data: RoleProgressVerificationRequest}, TContext>, request?: SecondParameter<typeof orvalClient>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof verifyRoleProgressApiV1CooperativeMissionsMissionProgressIdRoleProgressesRoleProgressIdVerificationPost>>,
         TError,
-        {missionProgressId: number;roleProgressId: number;data: RoleProgressVerificationRequest},
+        {missionProgressId: number;roleCardId: number;data: RoleProgressVerificationRequest},
         TContext
       > => {
 

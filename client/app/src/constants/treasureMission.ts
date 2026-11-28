@@ -188,7 +188,8 @@ export function isTreasureRunComplete(foundCount: number, treasureCount: number)
  * 나가기 때문이다 — 낡은 서버·목 데이터에서 0이나 음수가 섞여 들어오면 404가 나므로
  * 유효한 양의 정수가 아니면 null로 막고, 호출부가 장소 설명과 "장소 상세보기"를 함께 감춘다.
  */
-export function resolveTreasureLocationId(location: GeneratedApi.TreasureMissionLocationResponse): number | null {
+export function resolveTreasureLocationId(location: GeneratedApi.TreasureMissionLocationResponse | null): number | null {
+  if (!location) return null;
   const { locationId } = location;
 
   if (typeof locationId !== 'number' || !Number.isInteger(locationId) || locationId <= 0) return null;

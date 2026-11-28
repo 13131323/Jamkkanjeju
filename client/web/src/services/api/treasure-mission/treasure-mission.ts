@@ -46,7 +46,7 @@ type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
 /**
- * POST /api/v1/treasure-missions/{treasureMissionId}/progress - 보물찾기 시작/이어하기.
+ * POST /api/v2/treasure-missions/{treasureMissionId}/progress - 보물찾기 시작/이어하기.
  * @summary 보물찾기 시작/이어하기
  */
 export const startTreasureMissionApiV1TreasureMissionsTreasureMissionIdProgressPost = (
@@ -57,7 +57,7 @@ export const startTreasureMissionApiV1TreasureMissionsTreasureMissionIdProgressP
       
       
       return orvalClient<TreasureMissionStartResponse | TreasureMissionStartResponse>(
-      {url: `/api/v1/treasure-missions/${treasureMissionId}/progress`, method: 'POST',
+      {url: `/api/v2/treasure-missions/${treasureMissionId}/progress`, method: 'POST',
         params, signal
     },
       options);
@@ -111,7 +111,7 @@ export const useStartTreasureMissionApiV1TreasureMissionsTreasureMissionIdProgre
       return useMutation(mutationOptions, queryClient);
     }
     /**
- * POST /api/v1/treasure-missions/pictures-with-character - ar 캐릭터와 사진 저장.
+ * POST /api/v2/treasure-missions/pictures-with-character - ar 캐릭터와 사진 저장.
  * @summary ar 캐릭터와 사진 저장
  */
 export const savePictureWithCharacterApiV1TreasureMissionsPicturesWithCharacterPost = (
@@ -121,10 +121,10 @@ export const savePictureWithCharacterApiV1TreasureMissionsPicturesWithCharacterP
       
       const formData = new FormData();
 formData.append(`picture`, pictureWithCharacterSaveRequest.picture)
-formData.append(`takenAt`, pictureWithCharacterSaveRequest.takenAt)
+
 
       return orvalClient<void>(
-      {url: `/api/v1/treasure-missions/pictures-with-character`, method: 'POST',
+      {url: `/api/v2/treasure-missions/pictures-with-character`, method: 'POST',
       headers: {'Content-Type': 'multipart/form-data', },
        data: formData, signal
     },
@@ -179,7 +179,7 @@ export const useSavePictureWithCharacterApiV1TreasureMissionsPicturesWithCharact
       return useMutation(mutationOptions, queryClient);
     }
     /**
- * PATCH /api/v1/treasure-missions/{treasureMissionProgressId}/progress - 보물찾기 진행도 저장.
+ * PATCH /api/v2/treasure-missions/{treasureMissionProgressId}/progress - 보물찾기 진행도 저장.
  * @summary 보물찾기 진행도 저장
  */
 export const saveTreasureMissionProgressApiV1TreasureMissionsTreasureMissionProgressIdProgressPatch = (
@@ -190,7 +190,7 @@ export const saveTreasureMissionProgressApiV1TreasureMissionsTreasureMissionProg
       
       
       return orvalClient<TreasureMissionProgressSaveResponse>(
-      {url: `/api/v1/treasure-missions/${treasureMissionProgressId}/progress`, method: 'PATCH',
+      {url: `/api/v2/treasure-missions/${treasureMissionProgressId}/progress`, method: 'PATCH',
       headers: {'Content-Type': 'application/json', },
       data: treasureMissionProgressSaveRequest,
         params
@@ -246,7 +246,7 @@ export const useSaveTreasureMissionProgressApiV1TreasureMissionsTreasureMissionP
       return useMutation(mutationOptions, queryClient);
     }
     /**
- * PATCH /api/v1/treasure-missions/{treasureMissionProgressId}/progress/stop - 보물찾기 중단.
+ * PATCH /api/v2/treasure-missions/{treasureMissionProgressId}/progress/stop - 보물찾기 중단.
  * @summary 보물찾기 중단
  */
 export const stopTreasureMissionApiV1TreasureMissionsTreasureMissionProgressIdProgressStopPatch = (
@@ -256,7 +256,7 @@ export const stopTreasureMissionApiV1TreasureMissionsTreasureMissionProgressIdPr
       
       
       return orvalClient<TreasureMissionStopResponse>(
-      {url: `/api/v1/treasure-missions/${treasureMissionProgressId}/progress/stop`, method: 'PATCH',
+      {url: `/api/v2/treasure-missions/${treasureMissionProgressId}/progress/stop`, method: 'PATCH',
         params
     },
       options);

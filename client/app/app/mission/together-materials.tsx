@@ -125,7 +125,9 @@ export default function TogetherMaterialsScreen() {
     },
   });
 
-  const mine = myRoleProgress(roleProgresses, myParticipantId);
+  const [captureRoleCardId, setCaptureRoleCardId] = useState<number | null>(null);
+  const myRoles = roleProgresses.filter((progress) => progress.participantId === myParticipantId);
+  const mine = myRoles.find((progress) => progress.roleCardId === captureRoleCardId) ?? myRoleProgress(roleProgresses, myParticipantId);
   const myCard = mine === null ? null : findRoleCard(roleCards, mine.roleCardId);
   const others = otherRoleProgresses(roleProgresses, myParticipantId);
   /**
@@ -144,7 +146,7 @@ export default function TogetherMaterialsScreen() {
    * 목록에 내가 없어도 참이 될 수 있어서, 심사위원용 모드의 완료된 가짜 팀원만 남은 순간에
    * "나의 역할: 아직 배정되지 않았어요"인 채로 버튼이 열렸다.
    */
-  const canFinish = canCompleteCoopMission(roleProgresses, myParticipantId);
+  const canFinish = status?.currentParticipant?.participantRole === 'HOST' && canCompleteCoopMission(roleProgresses, myParticipantId);
 
   // 단계 이동은 서버가 정한다. 방장이 "다음"을 눌러 4단계가 되면 팀원도 폴링으로 그 변화를 받아
   // 같은 경로로 완료 화면에 도착한다 — 두 사람이 다른 코드로 움직이면 화면이 갈라진다.
@@ -216,7 +218,7 @@ export default function TogetherMaterialsScreen() {
     // 서버는 multipart로 파일 하나만 받는다. 참가자·역할은 roleProgressId로 조회한다.
     // RN에는 file:// URI로 Blob을 만드는 경로가 없어 캐스팅이 필요하다 —
     // 이유는 reactNativeFilePart.ts 주석 참고(캐스팅은 호출부에 남겨 둔다).
-    const result = await verifyMyRole(mine.roleProgressId, toReactNativeFilePart(uri) as unknown as Blob);
+    const result = await verifyMyRole(mine.roleCardId, toReactNativeFilePart(uri) as unknown as Blob);
 
     if (!result.ok) {
       if (!result.apiErrorNotified) show(coopFailureMessage(result.failure, result.detail));
@@ -232,7 +234,7 @@ export default function TogetherMaterialsScreen() {
 
     // 내 것 말고 아직 인증하지 않은 사람이 남았는지로 문구를 고른다.
     // `roleProgresses`는 방금 인증한 결과를 아직 반영하지 않았을 수 있어(재조회 직후) 내 역할은 빼고 센다.
-    const othersPending = otherRoleProgresses(roleProgresses, myParticipantId).some((progress) => !isRoleVerified(progress));
+    const othersPending = roleProgresses.some((progress) => progress.roleCardId !== mine.roleCardId && !isRoleVerified(progress));
     show(othersPending ? VERIFY_SUCCESS_WAITING_MESSAGE : VERIFY_SUCCESS_ALL_DONE_MESSAGE);
   };
 
@@ -331,12 +333,12 @@ export default function TogetherMaterialsScreen() {
     void (async () => {
       try {
         await leaveRoom();
-      } finally {
-        // 나가기 요청이 실패해도 화면은 떠난다 — 여기 붙잡아 두면 나갈 방법이 없다.
         leaveToIntro();
+      } catch {
+        show('나가지 못했어요. 잠시 후 다시 시도해주세요.');
       }
     })();
-  }, [leaveRoom, leaveToIntro]);
+  }, [leaveRoom, leaveToIntro, show]);
 
   // 촬영은 보물찾기와 같은 공용 화면을 쓴다 — 미리보기와 갤러리 저장이 거기 이미 있고,
   // 캐릭터 합성만 빼면 나머지 파이프라인은 재료 찾기에도 그대로 맞는다.
@@ -387,23 +389,40 @@ export default function TogetherMaterialsScreen() {
         {/* 세 상태는 서로 배타적이다(myRoleView) — 한 번에 하나만 그려진다 */}
         {myRole === 'loading' && <MyRoleSkeleton />}
         {myRole === 'missing' && <Text style={styles.emptyNotice}>{MY_ROLE_MISSING_MESSAGE}</Text>}
-        {myRole === 'ready' && mine !== null && myCard !== null && (
-          <RoleCard
-            roleName={myCard.roleName}
-            ownerLabel="나"
-            mine
-            selected
-            showAvatarRing={false}
-            expanded={expandedRoleCardId === myCard.roleCardId}
-            onToggle={() => toggle(myCard.roleCardId)}
-            status={isRoleVerified(mine) ? { label: '인증 완료', tone: 'done' } : { label: '인증 대기', tone: 'waiting' }}
-          >
-            <RoleVerify hint={roleVerifyHint(myCard.roleName)} photoUri={mine.itemImgUrl ?? undefined} onPressUpload={isVerifying ? undefined : () => setCapturing(true)} />
-            <View style={styles.verifyDetailGap}>
-              <RoleDetail description={myCard.roleDescription} chips={roleChips(myCard.locationToFind)} />
-            </View>
-          </RoleCard>
-        )}
+        {myRole === 'ready' &&
+          myRoles.map((progress) => {
+            const card = findRoleCard(roleCards, progress.roleCardId);
+            if (card === null) return null;
+            return (
+              <RoleCard
+                key={card.roleCardId}
+                roleName={card.roleName}
+                ownerLabel="나"
+                mine
+                selected
+                showAvatarRing={false}
+                expanded={expandedRoleCardId === card.roleCardId}
+                onToggle={() => toggle(card.roleCardId)}
+                status={isRoleVerified(progress) ? { label: '인증 완료', tone: 'done' } : { label: '인증 대기', tone: 'waiting' }}
+              >
+                <RoleVerify
+                  hint={roleVerifyHint(card.roleName)}
+                  photoUri={progress.itemImgUrl ?? undefined}
+                  onPressUpload={
+                    isVerifying || isRoleVerified(progress)
+                      ? undefined
+                      : () => {
+                          setCaptureRoleCardId(card.roleCardId);
+                          setCapturing(true);
+                        }
+                  }
+                />
+                <View style={styles.verifyDetailGap}>
+                  <RoleDetail description={card.roleDescription} chips={roleChips(card.locationToFind)} />
+                </View>
+              </RoleCard>
+            );
+          })}
 
         {others.length > 0 && (
           <View style={styles.blockGapLarge}>
@@ -417,7 +436,7 @@ export default function TogetherMaterialsScreen() {
 
                 return (
                   <RoleCard
-                    key={progress.roleProgressId}
+                    key={progress.roleCardId}
                     roleName={progress.roleName}
                     ownerLabel={progress.participantName}
                     showAvatarRing={false}
@@ -446,6 +465,7 @@ export default function TogetherMaterialsScreen() {
       <PhotoGuideSheet visible={guideVisible} onClose={() => setGuideVisible(false)} />
 
       <MissionCancelModal
+        allowAbandon={false}
         visible={cancelGuard.visible}
         // "잠깐 쉴게요" — 인증한 사진은 이미 서버에 올라가 있으므로 추가 전송이 없다.
         // 방은 IN_PROGRESS로 남아 intro의 "시작하기"(이어하기 200)로 되돌아올 수 있다.

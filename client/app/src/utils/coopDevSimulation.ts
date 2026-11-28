@@ -83,9 +83,6 @@ export function simPhotoForRole(roleName: string, byRole: Readonly<Record<string
 }
 
 /** 진행도 id도 음수로. 이유는 participantId와 같고, 참여자 id에서 파생시켜 서로 겹치지 않게 한다 */
-function simRoleProgressId(participantId: number): number {
-  return participantId * 10;
-}
 
 /** `PENDING`(초대만 보낸 상태) / `ACCEPTED`(방장이 수락) 두 상태를 acceptedSimIds가 가른다 */
 function simParticipant(member: (typeof DEV_SIM_MEMBERS)[number], acceptedSimIds: readonly number[]): Participant {
@@ -113,7 +110,6 @@ function simParticipant(member: (typeof DEV_SIM_MEMBERS)[number], acceptedSimIds
  */
 function simRoleProgresses(acceptedMembers: readonly (typeof DEV_SIM_MEMBERS)[number][], availableCards: readonly RoleCard[], itemPhotoByRole: Readonly<Record<string, string>>): RoleProgress[] {
   return acceptedMembers.slice(0, availableCards.length).map((member, index) => ({
-    roleProgressId: simRoleProgressId(member.participantId),
     participantId: member.participantId,
     participantName: member.name,
     roleCardId: availableCards[index].roleCardId,
@@ -162,7 +158,7 @@ export function simulateCoopStatus(status: CoopMissionProgressResponse, options:
 
   const members = DEV_SIM_MEMBERS.filter((member) => !rejectedSimIds.includes(member.participantId));
 
-  const assignsRoles = status.currentStep === COOP_STEP.ROLE_ASSIGNMENT || status.currentStep === COOP_STEP.MISSION;
+  const assignsRoles = status.currentStep === COOP_STEP.MISSION;
 
   // 2·3단계에는 수락 UI가 없다. 그 단계까지 왔다는 건 이미 다 수락했다는 뜻이므로
   // 수락 목록을 보지 않고 전원을 ACCEPTED로 본다 — `acceptedSimIds`는 메모리에만 있어서

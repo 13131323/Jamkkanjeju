@@ -17,7 +17,6 @@ function card(roleCardId: number, roleName = `역할${roleCardId}`): RoleCard {
 
 function progress(participantId: number, roleCardId: number): RoleProgress {
   return {
-    roleProgressId: participantId * 10,
     participantId,
     participantName: `참여자${participantId}`,
     roleCardId,
@@ -149,7 +148,7 @@ describe('simulateCoopStatus - 2·3단계(ROLE_ASSIGNMENT·MISSION)', () => {
       ...overrides,
     });
 
-  it.each([COOP_STEP.ROLE_ASSIGNMENT, COOP_STEP.MISSION])('%i단계: 가짜 팀원 전원에게 COMPLETED 역할 진행도가 붙고 itemImgUrl이 채워진다', (step) => {
+  it.each([COOP_STEP.MISSION])('%i단계: 가짜 팀원 전원에게 COMPLETED 역할 진행도가 붙고 itemImgUrl이 채워진다', (step) => {
     // 이 단계에는 수락 UI가 없다. acceptedSimIds가 비어 있어도(앱 재시작·이어하기) 전원에게 붙어야 한다
     const result = simulateCoopStatus(roleStatus(step), { acceptedSimIds: [], enabled: true });
     const added = simProgresses(result);
@@ -170,11 +169,11 @@ describe('simulateCoopStatus - 2·3단계(ROLE_ASSIGNMENT·MISSION)', () => {
     expect(simProgresses(result)[0].participantName).toBe(participant?.name);
   });
 
-  it('roleProgressId도 음수다 — 서버 진행도 id와 겹치면 인증 요청이 엉뚱한 진행도로 간다', () => {
+  it('역할 카드 ID로 진행도를 식별한다', () => {
     const added = simProgresses(simulateCoopStatus(roleStatus(COOP_STEP.MISSION), { acceptedSimIds: [SIM_A, SIM_B, SIM_C], enabled: true }));
 
-    expect(added.every((p) => p.roleProgressId < 0)).toBe(true);
-    expect(new Set(added.map((p) => p.roleProgressId)).size).toBe(added.length);
+    expect(added.map((p) => p.roleCardId)).toEqual([11, 12, 13]);
+    expect(new Set(added.map((p) => p.roleCardId)).size).toBe(added.length);
   });
 
   // 가짜 팀원은 방장이 쓰지 않은 카드(11·12·13)를 앞에서부터 받는다
@@ -264,7 +263,7 @@ describe('simulateCoopStatus - 2·3단계(ROLE_ASSIGNMENT·MISSION)', () => {
    * 심사위원용 모드에서 2단계에 갇힌 채 다음만 눌리던 증상이 그것이다(coopDevSimulation.ts 주석).
    */
   it.each<RoleProgress[] | null>([null, []])('진짜 역할 배정이 없으면(roleProgresses=%s) 가짜 역할도 붙이지 않는다 — 시뮬레이션이 서버 상태를 가리면 안 된다', (roleProgresses) => {
-    const result = simulateCoopStatus(roleStatus(COOP_STEP.ROLE_ASSIGNMENT, { roleProgresses }), { acceptedSimIds: [], enabled: true });
+    const result = simulateCoopStatus(roleStatus(COOP_STEP.INVITE, { roleProgresses }), { acceptedSimIds: [], enabled: true });
 
     expect(simProgresses(result)).toHaveLength(0);
     // 참여자는 그대로 붙는다 — 인원 자동 추가는 이 모드의 의도된 동작이다

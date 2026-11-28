@@ -15,6 +15,9 @@ import type { CultureMissionProgressSaveResponseReward } from './cultureMissionP
 완료하면 `next_location` 은 반드시 객체이고, `reward` 에는 이번 요청으로 실제 지급된 보상만 담는다.
  */
 export interface CultureMissionProgressSaveResponse {
+  isCorrect: boolean;
+  answer: string;
+  explanation: string | null;
   missionProgressStatus: MissionStatus;
   quizCount: number;
   currentQuizNumber: number;

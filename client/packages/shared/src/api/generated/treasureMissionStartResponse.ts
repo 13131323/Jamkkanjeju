@@ -16,7 +16,7 @@ import type { TreasureItemResponse } from './treasureItemResponse';
 export interface TreasureMissionStartResponse {
   treasureMissionProgressId: number;
   missionProgressStatus: MissionStatus;
-  location: TreasureMissionLocationResponse;
+  location: TreasureMissionLocationResponse | null;
   treasureCount: number;
   treasureItems: TreasureItemResponse[];
 }

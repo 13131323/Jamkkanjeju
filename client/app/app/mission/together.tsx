@@ -23,17 +23,7 @@ import { useSinglePress } from '@/hooks/useSinglePress';
 import { COOP_ROOM_UNDECIDED, coopRoomToOpen, useCoopPartyStore } from '@/store/coopParty';
 import { coopInviteStyles as styles } from '@/styles/coopInvite';
 import { COOP_FAILURE_MESSAGE, coopFailureMessage } from '@/utils/coopFailure';
-import {
-  coopAssignPhase,
-  coopHrefForScreen,
-  coopIntroRoute,
-  coopInviteActionsOpen,
-  coopInviteNoticeKind,
-  coopRouteForScreen,
-  coopScreenAdvance,
-  shouldShowRoleAssignNotice,
-  type CoopInviteNoticeKind,
-} from '@/utils/coopStep';
+import { coopAssignPhase, coopHrefForScreen, coopIntroRoute, coopInviteActionsOpen, coopInviteNoticeKind, coopRouteForScreen, coopScreenAdvance, type CoopInviteNoticeKind } from '@/utils/coopStep';
 import { coopTrace } from '@/utils/coopTrace';
 import { navigate } from '@/utils/navigate';
 import { activeParticipants, canInviteMore, canReviewJoinRequest, coopStartBlock, findHost, isHost, isParticipantReady } from '@/utils/party';
@@ -130,6 +120,7 @@ export default function TogetherMissionScreen() {
     status,
     participants,
     hasServerParticipants,
+    roleProgresses,
     currentStep,
     myParticipantId,
     previousParticipants,
@@ -151,7 +142,6 @@ export default function TogetherMissionScreen() {
   const forgetPausedRoom = useCoopPartyStore((state) => state.forgetPausedRoom);
   const hostChangedWhilePaused = useCoopPartyStore((state) => state.hostChangedWhilePaused);
   const consumeHostChangeNotice = useCoopPartyStore((state) => state.consumeHostChangeNotice);
-  const roleAssignNoticeShown = useCoopPartyStore((state) => state.roleAssignNoticeShown);
   const markRoleAssignNoticeShown = useCoopPartyStore((state) => state.markRoleAssignNoticeShown);
 
   /**
@@ -275,7 +265,7 @@ export default function TogetherMissionScreen() {
    * 방장에게만 보인다. 팀원 화면에서는 그냥 "배정하고 있어요"가 남는다 — 그들이 할 수 있는
    * 일이 없다.
    */
-  const assignPhase = coopAssignPhase(currentStep, startInFlight);
+  const assignPhase = coopAssignPhase(currentStep, startInFlight, roleProgresses.length > 0);
   const canRetryAssign = assignPhase === 'stalled' && iAmHost;
   /**
    * 수락·거절과 "다음"이 **같이** 열리고 같이 닫힌다(coopStep.ts의 `coopInviteActionsOpen`).
@@ -341,13 +331,6 @@ export default function TogetherMissionScreen() {
    * 단계가 2로 바뀐 것을 폴링으로 아는 데는 최대 2초가 걸리는데, 자기가 누른 버튼의 반응이
    * 그만큼 늦으면 눌리지 않은 것처럼 보인다. 두 경로가 같은 스토어 플래그를 지나므로 겹치지 않는다.
    */
-  useEffect(() => {
-    // 끊긴 방에 들어온 방장에게는 띄우지 않는다 — 헤더 아래에 "역할 배정이 중단됐어요"가 떠 있는데
-    // 그 위로 "정하고 있어요"가 겹치면 두 문장이 서로 다른 말을 한다.
-    if (canRetryAssign) return;
-    if (!shouldShowRoleAssignNotice(currentStep, roleAssignNoticeShown)) return;
-    showAssigningNotice();
-  }, [canRetryAssign, currentStep, roleAssignNoticeShown, showAssigningNotice]);
 
   // 방장이 단계를 올리면 팀원도 폴링으로 그 변화를 받아 같은 화면으로 따라온다.
   // 방장 자신도 이 경로로 이동한다 — 두 사람이 같은 코드로 움직여야 화면이 갈라지지 않는다.
@@ -373,7 +356,7 @@ export default function TogetherMissionScreen() {
     // 조립했는데, 같은 판단을 하는 `useEnterCoopRoom`이 그걸 빠뜨려 협동 완료가 문화 미션 완료
     // 화면으로 떨어졌다 — 파라미터까지 한 곳에서 정한다(coopStep.ts).
     coopTrace('초대:이동', { to: coopRouteForScreen(screen) });
-    navigate.replaceProgrammatic(coopHrefForScreen(screen));
+    navigate.replaceProgrammatic(coopHrefForScreen(screen === 'complete' ? 'materials' : screen));
   }, [currentStep]);
 
   // 폴링 응답 사이의 변화를 알린다. 폴링은 같은 값을 반복해서 주므로 이전 스냅샷과 비교해
@@ -554,12 +537,12 @@ export default function TogetherMissionScreen() {
     void (async () => {
       try {
         await leaveRoom();
-      } finally {
-        // 나가기 요청이 실패해도 화면은 떠난다 — 여기 붙잡아 두면 나갈 방법이 없다.
         leaveToIntro();
+      } catch {
+        show('나가지 못했어요. 잠시 후 다시 시도해주세요.');
       }
     })();
-  }, [leaveRoom, leaveToIntro]);
+  }, [leaveRoom, leaveToIntro, show]);
 
   /**
    * 방을 여는 응답을 아직 못 받았다 — 홈·마이페이지의 "이어서 진행"으로 들어온 경로다.

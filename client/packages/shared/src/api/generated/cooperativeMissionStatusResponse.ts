@@ -15,20 +15,7 @@ import type { CooperativeMissionStatusResponseTotalRoleCount } from './cooperati
 import type { CooperativeMissionStatusResponseReward } from './cooperativeMissionStatusResponseReward';
 import type { CooperativeMissionStatusResponseNextLocation } from './cooperativeMissionStatusResponseNextLocation';
 
-/**
- * GET /api/v1/cooperative-missions/{cooperativeMissionProgressId}/progress 정상 응답.
-
-프론트가 폴링하는 API라 단계별로 필요한 값만 채우고 나머지는 키를 지우지 않고 `null` 로 둔다.
-
-| 필드 | 1단계 | 2·3단계 | 4단계 |
-| --- | --- | --- | --- |
-| `current_participant` / `participants` | 값 | 값 | `null` |
-| `role_cards` | `null` | 값 | `null` |
-| `role_progresses` / 역할 집계 | `null` | 값(없으면 빈 배열/0) | `null` |
-| `completed_location` / `reward` / `next_location` | `null` | `null` | 값 |
-
-4단계의 `next_location` 은 Query 로 받은 사용자 좌표 기준 직선거리(`distance_meter`)를 포함한다.
- */
+/** v2 상태: 1·2단계에는 참여자·역할·집계, 3단계에는 완료 장소·실제 지급 보상·추천 장소를 반환한다. */
 export interface CooperativeMissionStatusResponse {
   missionProgressId: number;
   missionId: number;

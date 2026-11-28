@@ -44,7 +44,7 @@ export const getMissionHomeApiV1MissionsMissionTypeMissionIdGet = (
       
       
       return orvalClient<MissionHomeResponse>(
-      {url: `/api/v1/missions/${missionType}/${missionId}`, method: 'GET', signal
+      {url: `/api/v2/missions/${missionId}`, method: 'GET', signal
     },
       options);
     }
@@ -55,7 +55,7 @@ export const getMissionHomeApiV1MissionsMissionTypeMissionIdGet = (
 export const getGetMissionHomeApiV1MissionsMissionTypeMissionIdGetQueryKey = (missionType?: MissionTypeInput,
     missionId?: number,) => {
     return [
-    `/api/v1/missions/${missionType}/${missionId}`
+    `/api/v2/missions/${missionId}`
     ] as const;
     }
 

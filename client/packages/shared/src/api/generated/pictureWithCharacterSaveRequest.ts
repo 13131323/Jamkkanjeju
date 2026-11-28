@@ -13,5 +13,4 @@
  */
 export interface PictureWithCharacterSaveRequest {
   picture: Blob;
-  takenAt: string;
 }

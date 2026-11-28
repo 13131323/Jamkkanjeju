@@ -2,7 +2,8 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as Location from 'expo-location';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
+import { useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { isRewardExhausted, TREASURE_TARGET_COUNT } from '@packages/shared';
 import { FullBleed } from '@/components/FullBleed/FullBleed';
@@ -19,7 +20,7 @@ import { TreasureProgressCard } from '@/components/Treasure/TreasureProgressCard
 import { TreasureRewardModal } from '@/components/Treasure/TreasureRewardModal/TreasureRewardModal';
 import { MISSION_TYPE_INPUT, resolveMissionId } from '@/constants/missionHome';
 import { useGetMissionHomeApiV1MissionsMissionTypeMissionIdGet } from '@/services/api/mission/mission';
-import { Treasure, TREASURE_PLACE_FALLBACK, TREASURE_TYPE, toTreasures } from '@/constants/treasureHunt';
+import { Treasure, TREASURE_TYPE, toTreasures } from '@/constants/treasureHunt';
 import type { TreasureRewardModalVariant } from '@/components/Treasure/TreasureRewardModal/rewardModalText';
 import {
   mergeGrantedRewards,
@@ -44,7 +45,6 @@ import { useMissionCompleteStore } from '@/store/missionComplete';
 import { useTreasureProgressStore } from '@/store/treasureProgress';
 import { MIN_BOTTOM_INSET } from '@/styles/safeArea';
 import { navigate } from '@/utils/navigate';
-import { resolveStopCoordinates } from '@/utils/missionStopCoords';
 import { resolveNearestTreasure, resolveSheetVisibility, shouldLeaveCamera } from '@/utils/treasureProximity';
 
 /**
@@ -93,6 +93,8 @@ const HEADER_SCRIM_BELOW_STATUS_BAR = 175 - 44;
  */
 async function readCoordinates(): Promise<{ latitude: number; longitude: number } | null> {
   try {
+    const permission = await Location.requestForegroundPermissionsAsync();
+    if (permission.status !== 'granted') return null;
     // 캐시가 있으면 그대로 쓴다 — GPS 측위는 실외에서도 몇 초가 걸린다
     const last = await Location.getLastKnownPositionAsync();
     if (last) return applyAdminPosition({ latitude: last.coords.latitude, longitude: last.coords.longitude });
@@ -107,6 +109,8 @@ async function readCoordinates(): Promise<{ latitude: number; longitude: number 
 }
 
 export default function TreasureHuntScreen() {
+  const queryClient = useQueryClient();
+  const mutationLock = useRef(false);
   const insets = useSafeAreaInsets();
   const { missionId: rawMissionId, start } = useLocalSearchParams<{ missionId?: string; start?: string }>();
   const treasureMissionId = resolveMissionId(rawMissionId, 'treasure');
@@ -184,16 +188,9 @@ export default function TreasureHuntScreen() {
 
   // 완료 화면은 보상·다음 장소를 조회할 API가 없다. 미션을 끝내는 응답을 그대로 넘겨준다
   const saveCompleteResult = useMissionCompleteStore((state) => state.save);
-  const clearCompleteResult = useMissionCompleteStore((state) => state.clear);
 
   // 진입 시 1회만 진행도를 만든다(이미 진행 중이면 서버가 기존 것을 돌려준다).
-  const {
-    mutate: startMission,
-    mutateAsync: startMissionAsync,
-    data: started,
-    isPending: isStarting,
-    isError: hasStartFailed,
-  } = useStartTreasureMissionApiV1TreasureMissionsTreasureMissionIdProgressPost();
+  const { mutate: startMission, data: started, isPending: isStarting, isError: hasStartFailed } = useStartTreasureMissionApiV1TreasureMissionsTreasureMissionIdProgressPost();
   const saveProgress = useSaveTreasureMissionProgressApiV1TreasureMissionsTreasureMissionProgressIdProgressPatch();
   const stopProgress = useStopTreasureMissionApiV1TreasureMissionsTreasureMissionProgressIdProgressStopPatch();
 
@@ -207,7 +204,7 @@ export default function TreasureHuntScreen() {
 
   const requested = useRef(false);
   useEffect(() => {
-    if (requested.current) return;
+    if (requested.current || photoOnly) return;
     requested.current = true;
     void (async () => {
       // 보물 좌표는 이 좌표를 기준으로 서버가 뽑는다 — 시작 요청 전에 측위를 한 번 기다린다
@@ -218,7 +215,7 @@ export default function TreasureHuntScreen() {
       }
       startMission({ treasureMissionId, params: coords });
     })();
-  }, [treasureMissionId, startMission]);
+  }, [treasureMissionId, startMission, photoOnly]);
 
   // 시작 응답이 오면 스토어를 서버 값으로 맞춘다. 이어하기면 isFound가 켜진 보물이 섞여 온다.
   // 응답이 온 순간 한 번만 반영한다 — 이후 진행(진행도 저장 응답)을 덮어쓰면 안 된다.
@@ -236,7 +233,7 @@ export default function TreasureHuntScreen() {
 
   // 헤더·진행도 분모는 서버 값이다. 시작 응답 전에는 목표 개수(3)로 받쳐 "0/0"이 보이지 않게 한다
   const totalCount = treasureCount > 0 ? treasureCount : TREASURE_TARGET_COUNT;
-  const placeName = started?.location.locationTitle ?? TREASURE_PLACE_FALLBACK.name;
+  const placeName = started?.location?.locationTitle ?? '보물찾기';
 
   /**
    * 장소 id. 장소 한 줄 소개와 "장소 상세보기"가 둘 다 이 값을 필요로 한다
@@ -254,16 +251,17 @@ export default function TreasureHuntScreen() {
    * 설명이 없으면 null이고 카드를 그리지 않는다 — 예전 폴백 문구 "보물 세 개가 숨어 있어요"는
    * 장소 설명이 아니라 보물 개수 얘기라 진행도 카드(n/3)와 중복이었다. 없는 소개를 지어내지 않는다.
    */
-  const placeDescription = toPlaceDescription(started?.location.locationDescription);
+  const placeDescription = toPlaceDescription(started?.location?.locationDescription);
 
   // 매 렌더 새 객체로 만들면 TreasureHuntMap의 마커 전송 effect가 매 렌더 다시 돈다 —
   // heading이 초당 수십 번 갱신되는 화면이라 그만큼 WebView로 postMessage가 쏟아졌다.
-  const mapCenter = useMemo(() => (started ? { latitude: started.location.lat, longitude: started.location.lng } : null), [started]);
+  const mapCenter = useMemo(() => (started?.location ? { latitude: started.location.lat, longitude: started.location.lng } : null), [started]);
 
   // step0(지도)에서의 뒤로가기만 미션을 떠나는 것이다. 카메라·촬영에서의 백은 이전 단계로 돌아가므로
   // 확인 모달을 띄우지 않고 화면이 직접 처리한다.
   const cancelGuard = useMissionCancelGuard({
     onHardwareBack: () => {
+      if (mutationLock.current) return true;
       // 사진만 찍으러 들어왔으면 이 화면에 단계가 하나뿐이다 — 뒤로가기가 곧 퇴장이고,
       // 미션을 중단하는 것이 아니므로 이탈 확인 모달도 띄우지 않는다
       if (photoOnly) {
@@ -424,7 +422,14 @@ export default function TreasureHuntScreen() {
    * 마지막 인증샷에 쓸 보물. 촬영 화면은 캐릭터 이미지를 서버에서 받지만, 로컬 폴백으로
    * treasure.characterImage를 쓰므로 캐릭터 보물을 우선 고른다.
    */
-  const photoTargetTreasure = useMemo(() => treasures.find((treasure) => treasure.treasureType === TREASURE_TYPE.CHARACTER) ?? treasures[0] ?? null, [treasures]);
+  // 사진 전용 진입에는 미션 생성 없이 표시용 에셋만 사용한다. 이 좌표는 지도·API에 전달하지 않는다.
+  const photoTargetTreasure = useMemo(
+    () =>
+      treasures.find((treasure) => treasure.treasureType === TREASURE_TYPE.CHARACTER) ??
+      treasures[0] ??
+      (photoOnly ? toTreasures([{ treasureIndex: 1, treasureType: TREASURE_TYPE.CHARACTER, coords: { latitude: 0, longitude: 0 }, description: '' }])[0] : null),
+    [treasures, photoOnly],
+  );
 
   /**
    * 지금 그릴 단계와 촬영 대상.
@@ -452,13 +457,15 @@ export default function TreasureHuntScreen() {
   const collectTreasure = useCallback(
     async (treasure: Treasure) => {
       // 시작 응답을 못 받았으면 저장할 진행도가 없다. 화면에는 이미 안내가 떠 있다.
-      if (progressId === null) return;
+      if (!started || progressId !== started.treasureMissionProgressId || mutationLock.current || foundTreasureIndexes.includes(treasure.treasureIndex)) return;
+      mutationLock.current = true;
 
       const coords = await readCoordinates();
       // 좌표를 못 읽었으면 저장을 보내지 않는다 — 지어낸 기준점으로 저장하면 완료 후 '다음 장소'
       // 거리가 엉뚱해진다. 반경 500m 안에서만 여기까지 오므로(=이미 fix가 있다) 실제로는
       // 거의 닿지 않는 갈래이고, 못 찾은 상태로 두면 다시 탭하는 것이 곧 재시도다.
       if (!coords) {
+        mutationLock.current = false;
         console.error('[treasure] 좌표를 읽지 못해 진행도 저장을 보내지 않았다');
         return;
       }
@@ -471,6 +478,7 @@ export default function TreasureHuntScreen() {
         });
 
         const accumulatedReward = syncSaved(result.foundTreasureIndexes, result.reward);
+        void queryClient.invalidateQueries();
 
         if (result.missionProgressStatus === 'COMPLETED') {
           // 완료 응답에서만 nextLocation이 채워져 온다(진행 중에는 null).
@@ -492,15 +500,19 @@ export default function TreasureHuntScreen() {
         // (culture.tsx의 abandonMission이 중단 실패를 삼키고 나가는 것과 같은 태도 —
         //  어떤 실패에도 사용자를 이 화면에 붙잡아 두지 않는다)
         if (failure === 'progress-gone') {
-          goToComplete(mergeGrantedRewards(useTreasureProgressStore.getState().grantedReward, null), null);
+          Alert.alert('진행 상태가 변경됐어요', '미션 화면에서 다시 시작하거나 이어서 진행해주세요.');
+          navigate.replace({ pathname: '/mission/intro', params: { mission: 'treasure', missionId: String(treasureMissionId) } });
           return;
         }
 
         // 원인 불명(네트워크 등)은 그 보물을 못 찾은 상태로 남긴다 — 다시 탭하면 재시도가 된다
         console.error('[treasure] 진행도 저장 실패', error);
+        Alert.alert('저장하지 못했어요', '네트워크를 확인한 뒤 다시 시도해주세요.');
+      } finally {
+        mutationLock.current = false;
       }
     },
-    [progressId, saveProgress, syncSaved, markFoundLocally, goToComplete],
+    [started, progressId, saveProgress, foundTreasureIndexes, syncSaved, markFoundLocally, queryClient, treasureMissionId],
   );
 
   /**
@@ -511,45 +523,26 @@ export default function TreasureHuntScreen() {
    * 스토어의 누적값을 그대로 쓴다. 진행도가 없는 경우(404)에도 화면은 빠져나가야 한다.
    */
   const abandonMission = useCallback(async () => {
-    // 중단 응답을 받지 못하면 완료 화면이 직전 미션의 값을 보여주지 않도록 비워 둔다
-    clearCompleteResult();
-
-    // 하나도 못 찾았으면 누적값이 null이다. 그대로 넘기면 완료 화면이 "아직 모른다"로 보고
-    // 디자인 폴백 보상 행을 그리므로, 받지 않은 보상을 받은 것처럼 보여주게 된다.
-    // 병합 결과는 항상 객체라서 "아무것도 못 받았다"가 그대로 전달된다.
-    const accumulatedReward = mergeGrantedRewards(useTreasureProgressStore.getState().grantedReward, null);
-
-    // 좌표를 끝내 못 얻어도 **중단은 반드시 보낸다.** 안 보내면 서버가 미션을 계속 진행중으로
-    // 들고 있어 홈의 "진행중인 미션"에 남는다(사용자 확인). 완료 화면의 '다음 장소'가 부정확해지는
-    // 것보다 그 편이 낫다는 판단이다(missionStopCoords.ts). 미션을 끝내는 길이라 보물 좌표를 새로
-    // 뽑지 않으므로, readCoordinates 주석이 경고하는 "걸어서 닿을 수 없는 미션"은 생기지 않는다.
-    const coords = resolveStopCoordinates(await readCoordinates());
-
-    // 진입 직후 시작 POST가 끝나기 전에 포기하면 서버엔 진행도가 생겼는데 앱은 id를 모른다.
-    // 시작 엔드포인트는 이미 진행 중이면 기존 진행도를 그대로 돌려주므로, 한 번 더 불러 id를 얻는다.
-    let stopTargetId = progressId;
-    if (stopTargetId === null) {
-      try {
-        stopTargetId = (await startMissionAsync({ treasureMissionId, params: coords })).treasureMissionProgressId;
-      } catch (error) {
-        console.error('[treasure] 포기: 진행도 id 확보 실패', error);
-      }
+    if (!started || mutationLock.current) return;
+    mutationLock.current = true;
+    const measured = await readCoordinates();
+    if (!measured) {
+      mutationLock.current = false;
+      cancelGuard.dismiss();
+      Alert.alert('위치를 확인하지 못했어요', '위치 권한을 확인한 뒤 다시 시도해주세요.');
+      return;
     }
-
-    if (stopTargetId !== null) {
-      for (const attempt of [1, 2]) {
-        try {
-          const stopped = await stopProgress.mutateAsync({ treasureMissionProgressId: stopTargetId, params: coords });
-          goToComplete(accumulatedReward, stopped.nextLocation);
-          return;
-        } catch (error) {
-          // 첫 실패는 조용히 한 번 더 시도한다. 두 번째도 실패하면 사용자를 붙잡지 않고 내보낸다
-          if (attempt === 2) console.error('[treasure] 포기 중단 요청 실패', error);
-        }
-      }
+    try {
+      const stopped = await stopProgress.mutateAsync({ treasureMissionProgressId: started.treasureMissionProgressId, params: measured });
+      void queryClient.invalidateQueries();
+      goToComplete(mergeGrantedRewards(useTreasureProgressStore.getState().grantedReward, null), stopped.nextLocation);
+    } catch {
+      cancelGuard.dismiss();
+      Alert.alert('중단하지 못했어요', '네트워크를 확인한 뒤 다시 시도해주세요.');
+    } finally {
+      mutationLock.current = false;
     }
-    goToComplete(accumulatedReward, null);
-  }, [clearCompleteResult, progressId, stopProgress, goToComplete, startMissionAsync, treasureMissionId]);
+  }, [started, stopProgress, cancelGuard, goToComplete, queryClient]);
 
   const handleSelectTreasure = useCallback((treasure: Treasure, alreadyFound: boolean) => {
     setSelectedTreasure(treasure);
@@ -684,7 +677,12 @@ export default function TreasureHuntScreen() {
 
       <View style={{ position: 'absolute', left: 0, right: 0, top: 0 }}>
         {/* 지도 화면은 뒤로가기에 원 배경이 없다(카메라·촬영과 다르다) */}
-        <TreasureHeader onBack={cancelGuard.requestExit} backVariant="plain" />
+        <TreasureHeader
+          onBack={() => {
+            if (!mutationLock.current) cancelGuard.requestExit();
+          }}
+          backVariant="plain"
+        />
       </View>
 
       {/* Frame 538(장소명 + 장소 상세보기) → Frame 530(진행도). 디자인 y=100 / y=155 */}
