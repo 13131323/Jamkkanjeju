@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
-import { useEffect, useState } from 'react';
-import { applyAdminPosition } from '@/store/adminLocation';
+import { useEffect, useRef, useState } from 'react';
+import { applyAdminPosition, subscribeAdminOffset } from '@/store/adminLocation';
 import { isValidHeading, normalizeAngleDelta, smoothHeading, type Coords } from '@/utils/geo';
 
 /**
@@ -31,6 +31,17 @@ export function useTreasureLocation(): TreasureLocation {
   const [coords, setCoords] = useState<Coords | null>(null);
   const [heading, setHeading] = useState<number>(INVALID_HEADING);
   const [permissionDenied, setPermissionDenied] = useState(false);
+  /** 마지막 실제 센서 좌표. 관리자 이동량이 바뀌면 센서 콜백을 기다리지 않고 이 값으로 다시 변환한다 */
+  const actualCoordsRef = useRef<Coords | null>(null);
+
+  // 관리자가 지도를 길게 눌러 기준 위치를 옮기면 지금 위치를 바로 다시 계산한다
+  useEffect(
+    () =>
+      subscribeAdminOffset(() => {
+        if (actualCoordsRef.current) setCoords(applyAdminPosition(actualCoordsRef.current));
+      }),
+    [],
+  );
 
   useEffect(() => {
     let isMounted = true;
@@ -46,7 +57,8 @@ export function useTreasureLocation(): TreasureLocation {
       }
 
       positionSubscription = await Location.watchPositionAsync({ accuracy: Location.Accuracy.High, timeInterval: 1000, distanceInterval: 0 }, (location) => {
-        setCoords(applyAdminPosition({ latitude: location.coords.latitude, longitude: location.coords.longitude }));
+        actualCoordsRef.current = { latitude: location.coords.latitude, longitude: location.coords.longitude };
+        setCoords(applyAdminPosition(actualCoordsRef.current));
       });
 
       headingSubscription = await Location.watchHeadingAsync((next) => {

@@ -55,9 +55,9 @@ class SavePictureWithCharacterServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new TreasureMissionService(users, mock(TreasureMissionRepository.class), progresses, items, coordinates,
+        service = new TreasureMissionService(users, mock(TreasureMissionRepository.class), progresses, items, coordinates, new com.jamkkanjeju.server.domain.map.service.TravelEstimator(),
                 mock(TourApiClient.class), rewards, mock(NextLocationRecommender.class), mock(NextMissionSelector.class),
-                CLOCK, pictures, validator, storage);
+                CLOCK, pictures, validator, storage, org.mockito.Mockito.mock(com.jamkkanjeju.server.domain.map.service.VisitedLocationRecorder.class));
         user = activeUser(15L);
         TransactionSynchronizationManager.initSynchronization();
     }

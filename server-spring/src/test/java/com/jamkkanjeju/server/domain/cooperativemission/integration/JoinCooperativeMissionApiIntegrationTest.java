@@ -91,12 +91,11 @@ class JoinCooperativeMissionApiIntegrationTest extends CooperativeMissionIntegra
     }
 
     @Test
-    void 완료된_같은미션과_진행중인_다른미션_참가는_신규요청을_막지않는다() throws Exception {
+    void 진행중인_다른미션_참가는_신규요청을_막지않는다() throws Exception {
         var host = user();
         var guest = user();
         var mission = mission();
         var target = team(host, mission, ParticipantStatus.ACCEPTED, ParticipantRole.HOST, 1, false);
-        team(guest, mission, ParticipantStatus.ACCEPTED, ParticipantRole.MEMBER, 2, true);
         team(guest, mission(), ParticipantStatus.PENDING, ParticipantRole.MEMBER, 1, false);
         clear();
 
@@ -106,6 +105,23 @@ class JoinCooperativeMissionApiIntegrationTest extends CooperativeMissionIntegra
 
         assertThat(jdbc.queryForObject("select count(*) from cooperative_mission_participant where cooperative_mission_progress_id=? and user_id=?",
                 Long.class, target.getId(), guest.getId())).isEqualTo(1L);
+    }
+
+    @Test
+    void 같은미션을_완료한_사용자의_첫합류는_409이며_참가자를_만들지않는다() throws Exception {
+        var host = user();
+        var guest = user();
+        var mission = mission();
+        var target = team(host, mission, ParticipantStatus.ACCEPTED, ParticipantRole.HOST, 1, false);
+        team(guest, mission, ParticipantStatus.ACCEPTED, ParticipantRole.MEMBER, 2, true);
+        clear();
+        var before = snapshot(target.getId());
+
+        error(join(guest, target.getTeamToken()), 409, "COOPERATIVE_MISSION_ALREADY_COMPLETED",
+                "이미 완료한 협동 미션에는 다시 참여할 수 없습니다.");
+        clear();
+
+        assertThat(snapshot(target.getId())).isEqualTo(before);
     }
 
     @ParameterizedTest
@@ -155,8 +171,9 @@ class JoinCooperativeMissionApiIntegrationTest extends CooperativeMissionIntegra
         var before = snapshot(progress.getId());
         String bearer = "Bearer " + tokens.createAccessToken(guest).value();
 
-        for (String content : List.of("{}", "{\"teamToken\":\"   \"}",
-                "{\"teamToken\":\"" + "a".repeat(101) + "\"}")) {
+        for (String content : List.of("{}", joinBody("   "), joinBody("a".repeat(101)),
+                "{\"teamToken\":\"" + progress.getTeamToken() + "\"}",
+                joinBody(progress.getTeamToken(), 90.01, PLACE_LONGITUDE), joinBody(progress.getTeamToken(), PLACE_LATITUDE, 180.01))) {
             error(mvc.perform(post(JOIN_URL).header("Authorization", bearer)
                             .contentType(MediaType.APPLICATION_JSON).content(content)),
                     400, "INVALID_REQUEST", "요청값이 올바르지 않습니다.");
@@ -215,6 +232,40 @@ class JoinCooperativeMissionApiIntegrationTest extends CooperativeMissionIntegra
     }
 
     @Test
+    void 처음합류하는_반경밖_사용자는_403이며_참가자를_만들지않는다() throws Exception {
+        var host = user();
+        var guest = user();
+        var mission = mission();
+        var progress = team(host, mission, ParticipantStatus.ACCEPTED, ParticipantRole.HOST, 1, false);
+        clear();
+        var before = snapshot(progress.getId());
+
+        // 장소(반경 100m)에서 북쪽으로 약 111m 떨어진 위치
+        error(join(guest, progress.getTeamToken(), PLACE_LATITUDE + 0.001, PLACE_LONGITUDE), 403,
+                "COOPERATIVE_JOIN_LOCATION_NOT_VISITED", "장소에 방문해야 협동 미션에 참여할 수 있습니다.");
+        clear();
+
+        assertThat(snapshot(progress.getId())).isEqualTo(before);
+    }
+
+    @Test
+    void 대상팀의_기존참가자는_반경밖에서도_200으로_기존정보를_반환한다() throws Exception {
+        var host = user();
+        var guest = user();
+        var mission = mission();
+        var progress = team(host, mission, ParticipantStatus.ACCEPTED, ParticipantRole.HOST, 1, false);
+        join(guest, progress.getTeamToken()).andExpect(status().isCreated());
+        clear();
+        var before = snapshot(progress.getId());
+
+        join(guest, progress.getTeamToken(), PLACE_LATITUDE + 0.001, PLACE_LONGITUDE).andExpect(status().isOk())
+                .andExpect(jsonPath("$.participantStatus").value("PENDING"));
+        clear();
+
+        assertThat(snapshot(progress.getId())).isEqualTo(before);
+    }
+
+    @Test
     void Swagger는_인증필요_요청과_공개응답필드만_노출한다() throws Exception {
         String json = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
@@ -224,7 +275,7 @@ class JoinCooperativeMissionApiIntegrationTest extends CooperativeMissionIntegra
         assertThat(security).anySatisfy(requirement -> assertThat(requirement).containsKey("bearerAuth"));
         Map<String, Object> requestProperties = JsonPath.read(json,
                 "$.components.schemas.JoinCooperativeMissionRequest.properties");
-        assertThat(requestProperties).containsOnlyKeys("teamToken");
+        assertThat(requestProperties).containsOnlyKeys("teamToken", "latitude", "longitude");
         Map<String, Object> responseProperties = JsonPath.read(json,
                 "$.components.schemas.JoinCooperativeMissionResponse.properties");
         assertThat(responseProperties).containsOnlyKeys(

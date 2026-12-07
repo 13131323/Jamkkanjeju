@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -15,6 +16,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** 장소 목록에 포함된 대표 사진을 전체 검증하여 개별 사진 API 호출 없이 사전 적재에 사용한다. */
+@Slf4j
 @Component
 public class TourApiLocationImageClient {
     private static final Set<String> CATEGORIES = Set.of("EV", "EX", "FD", "SH", "VE", "LS");
@@ -39,6 +41,7 @@ public class TourApiLocationImageClient {
         Set<Long> ids = new HashSet<>();
         int total = -1;
         int fetched = 0;
+        int skipped = 0;
         for (int page = 1; total < 0 || fetched < total; page++) {
             heartbeat.run();
             int requestedPage = page;
@@ -65,8 +68,13 @@ public class TourApiLocationImageClient {
             require(returnedSize == PAGE_SIZE || returnedSize == rows.size());
             for (JsonNode row : rows) {
                 require(row.isObject());
-                long id = Long.parseLong(text(row.path("contentid")));
-                require(id > 0 && ids.add(id) && "50".equals(text(row.path("lDongRegnCd"))));
+                // TourAPI 데이터 오류로 contentid가 빈 행이 섞여 온다. DB 장소와 연결할 수 없는 그 행만 건너뛴다
+                Long id = contentId(row.path("contentid"));
+                if (id == null) {
+                    skipped++;
+                    continue;
+                }
+                require(ids.add(id) && "50".equals(text(row.path("lDongRegnCd"))));
                 if (!CATEGORIES.contains(text(row.path("lclsSystm1")))) continue;
                 String url = imageUrl(row.path("firstimage"));
                 if (url == null) url = imageUrl(row.path("firstimage2"));
@@ -75,7 +83,16 @@ public class TourApiLocationImageClient {
             fetched += rows.size();
         }
         require(fetched == total && !result.isEmpty());
+        if (skipped > 0) log.warn("TourAPI 장소 목록에서 contentid가 올바르지 않은 행을 건너뜀. skipped={}", skipped);
         return List.copyOf(result);
+    }
+
+    /** 양의 정수 contentid만 돌려준다. 비었거나 숫자가 아니거나 0 이하이면 null이다. */
+    private static Long contentId(JsonNode node) {
+        String value = text(node);
+        if (value == null || !value.matches("\\d{1,18}")) return null;
+        long id = Long.parseLong(value);
+        return id > 0 ? id : null;
     }
 
     private static int integer(JsonNode node) { return Integer.parseInt(text(node)); }

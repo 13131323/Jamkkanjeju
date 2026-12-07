@@ -251,13 +251,13 @@ Status Code : `201 Created`
 | requestId | string | `location-sync-` 뒤 소문자 16진수 32자리. 같은 ID와 같은 계획은 기존 결과 반환 |
 | storedSnapshotId | string | 필수, 공백 불가·최대 80자. 에이전트 DB 스냅샷 참조 |
 | tourapiSnapshotId | string | 필수, 공백 불가·최대 80자. 에이전트 TourAPI 스냅샷 참조 |
-| addLocations | object[] | 필수. contentId 양수·title 필수 최대 100자·address 필수 최대 255자·category 6분류·radius 0 이상·latitude -90~90·longitude -180~180 |
+| addLocations | object[] | 필수. contentId 양수·title 필수 최대 100자·address 필수 최대 255자·category 4분류·radius 0 이상·latitude -90~90·longitude -180~180 |
 | deleteLocations | object[] | 필수. locationId와 contentId 모두 양수 |
 
-허용 category는 축제·공연·행사, 체험관광, 음식, 쇼핑, 문화관광, 레저스포츠이다. 좌표는 유한한 수여야 한다. 배열 내 contentId 중복과 삭제 locationId 중복, 동일 contentId의 추가·삭제 동시 요청은 허용하지 않는다. 두 배열은 비어 있을 수 있다.
+허용 category는 문화관광, 체험관광, 레저스포츠, 음식이다. 음식 장소는 반영 후 전체 30개를 넘을 수 없다. 좌표는 유한한 수여야 한다. 배열 내 contentId 중복과 삭제 locationId 중복, 동일 contentId의 추가·삭제 동시 요청은 허용하지 않는다. 두 배열은 비어 있을 수 있다.
 
 ```json
-{"requestId":"location-sync-11111111111111111111111111111111","storedSnapshotId":"db-example","tourapiSnapshotId":"tourapi-example","addLocations":[{"contentId":3000001,"title":"추가할 장소","address":"제주시","category":"음식","radius":100,"latitude":33.5,"longitude":126.5}],"deleteLocations":[{"locationId":11,"contentId":3000002}]}
+{"requestId":"location-sync-11111111111111111111111111111111","storedSnapshotId":"db-example","tourapiSnapshotId":"tourapi-example","addLocations":[{"contentId":3000001,"title":"추가할 장소","address":"제주시","category":"문화관광","radius":100,"latitude":33.5,"longitude":126.5}],"deleteLocations":[{"locationId":11,"contentId":3000002}]}
 ```
 
 ### 정상 응답
@@ -278,6 +278,16 @@ Status Code: `409 Conflict`
 
 ```json
 {"code":"LOCATION_SYNC_CONFLICT","message":"동기화 계획 또는 처리 상태가 변경되었습니다. 장소를 다시 비교하고 승인해 주세요."}
+```
+
+### 음식 장소 상한 초과
+
+Status Code: `409 Conflict`
+
+음식 장소를 추가하는 계획에서 현재 음식 장소 수 - 삭제할 음식 장소 수 + 추가할 음식 장소 수가 30을 넘으면 반영하지 않는다.
+
+```json
+{"code":"RESTAURANT_LOCATION_LIMIT_EXCEEDED","message":"음식 장소는 최대 30개까지 저장할 수 있습니다. 삭제한 음식 장소 수만큼만 추가해 주세요."}
 ```
 
 

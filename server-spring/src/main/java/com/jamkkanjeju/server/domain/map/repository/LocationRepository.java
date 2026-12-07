@@ -46,9 +46,18 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
      * 사용: 지도 홈 조회({@code GET /api/v2/map/contents})에서 서비스가 계산한 확장 범위를 전달한다.
      * 상세 응답은 {@code locations}의 기본 정보·거리·이미지 기준으로, 간소 응답은 장소 ID·좌표로 가공한다.
      * 범위 확장과 포함할 응답 필드 선택은 서비스에서 처리한다.
+     * 방문 장소 판정({@code POST /api/v2/users/me/visited-locations})에서도 최대 인증 반경으로 계산한 사용자 주변 범위를
+     * 전달해 후보 장소를 줄이고, 서비스가 장소별 반경으로 실제 방문 여부를 다시 판정한다.
      */
     List<Location> findAllByLatitudeBetweenAndLongitudeBetween(double minLatitude, double maxLatitude,
                                                               double minLongitude, double maxLongitude);
+
+    /**
+     * 결과: 전체 장소의 인증 반경(m) 중 최댓값이다. 장소가 없으면 null이다.
+     * 사용: 방문 장소 판정({@code POST /api/v2/users/me/visited-locations})에서 후보 장소를 조회할 위도·경도 범위를 계산한다.
+     */
+    @Query("select max(l.radius) from Location l")
+    Integer findMaxRadius();
 
     /** 결과: 지정 장소 ID의 현재 행을 ID순으로 쓰기 잠금 조회한다. 없으면 빈 목록이고 연관은 로딩하지 않는다.
      * 사용: POST /api/v2/agent/locations/sync의 삭제 계획에서 locationId/contentId 동일성을 검증한다. */
@@ -59,6 +68,10 @@ public interface LocationRepository extends JpaRepository<Location, Long> {
     /** 결과: 지정 contentId가 이미 존재하는 장소 목록이다. 연관은 로딩하지 않으며 없으면 빈 목록이다.
      * 사용: POST /api/v2/agent/locations/sync에서 승인 이후 추가 대상이 이미 생긴 충돌을 판단한다. */
     List<Location> findAllByContentIdIn(Collection<Long> contentIds);
+
+    /** 결과: 분류가 {@code category}와 일치하는 장소 수이며 없으면 0이다. 개수만 집계하고 행은 로딩하지 않는다.
+     * 사용: POST /api/v2/agent/locations/sync에서 반영 후 음식 장소 수가 상한을 넘는지 판단한다. */
+    long countByCategory(String category);
 
     /** 결과: 지정 ID의 장소를 삭제하고 삭제 건수를 반환한다. 자식 참조는 DB FK 규칙을 따른다.
      * 사용: POST /api/v2/agent/locations/sync에서 미션과 진행도 정리 후 승인한 장소만 제거한다. */

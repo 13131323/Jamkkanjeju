@@ -33,14 +33,14 @@ export default function MissionIntroScreen() {
   // 파라미터가 없으면 폴백 id를 쓴다(constants/missionHome.ts).
   const { data: missionHome, isPending: isMissionHomePending } = useGetMissionHomeApiV1MissionsMissionTypeMissionIdGet(MISSION_TYPE_INPUT[missionType], missionId);
 
-  // 서버는 문구·단계·남은 보상만 준다. 색·장식·CTA는 디자인 값이라 config가 계속 들고 있다.
+  // 서버는 문구·단계·보상(수령 여부 포함)·완료 여부를 준다. 색·장식·CTA는 디자인 값이라 config가 계속 들고 있다.
   const missionTitle = missionHome ? splitMissionTitle(missionHome.missionTitle) : null;
 
   // rewards만 따로 메모이즈한다 — memo 없이 매 렌더 새로 만들면 AR 캐릭터 배지의
   // `{ uri }` 소스 객체도 매번 새 참조가 되어, URL이 그대로여도 Image가 새 소스로 보고
   // 다시 그리며 깜빡인다(위치 권한 effect 등 이미지와 무관한 상태 변화로도 리렌더가 잦다).
   // missionHome은 react-query structural sharing으로 데이터가 안 바뀌면 참조도 유지된다.
-  const rewards = useMemo(() => (missionHome ? toMissionRewards(missionHome.remainingReward, REWARD_IMAGES) : []), [missionHome]);
+  const rewards = useMemo(() => (missionHome ? toMissionRewards(missionHome.reward, REWARD_IMAGES) : []), [missionHome]);
 
   const serverContent = missionHome
     ? {
@@ -55,7 +55,7 @@ export default function MissionIntroScreen() {
   // AR 캐릭터 그림을 받는 즉시 프리페치해 둔다. RewardImage가 실제로 그릴 때는 이미
   // 네이티브 캐시에 있어 공백 없이 바로 뜬다 — 위 memo가 소스 참조를, 이 prefetch가
   // 네트워크 왕복을 각각 없애야 깜빡임이 둘 다 사라진다.
-  const arCharacterImageUrl = missionHome?.remainingReward?.arCharacter?.imageUrl;
+  const arCharacterImageUrl = missionHome?.reward?.arCharacter?.imageUrl;
   useEffect(() => {
     if (arCharacterImageUrl) void Image.prefetch(arCharacterImageUrl);
   }, [arCharacterImageUrl]);
@@ -64,11 +64,13 @@ export default function MissionIntroScreen() {
   const enterCoopRoom = useEnterCoopRoom();
 
   const isTreasure = missionType === 'treasure';
-  // v2는 완료한 미션도 재시작한다. 보상 소진을 진행 완료로 간주하지 않는다.
+  // 완료한 미션은 다시 시작할 수 없다. 미션 홈은 그대로 보여주되 CTA를 "미션 완료"로 비활성화한다.
+  const isCompleted = missionHome?.isCompleted ?? false;
   const ensureLocationGranted = useMissionLocationPermission(true);
 
   // 미션 종류와 무관하게 위치 권한을 먼저 받고, 허용된 경우에만 다음 화면으로 넘긴다.
   const handleCtaPress = () => {
+    if (isCompleted) return;
     void (async () => {
       if (!(await ensureLocationGranted())) return;
 
@@ -92,6 +94,7 @@ export default function MissionIntroScreen() {
         {...config}
         {...serverContent}
         loading={isMissionHomePending}
+        completed={isCompleted}
         onCtaPress={handleCtaPress}
         // intro의 뒤로가기는 항상 홈이다. 미션을 아직 시작하지 않았으므로 확인 모달도 띄우지 않는다.
         // web Home에서 브릿지로 바로 진입하면 돌아갈 스택이 없기도 하다.

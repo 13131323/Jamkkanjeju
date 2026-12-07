@@ -13,6 +13,10 @@ interface QuizResultModalProps {
    * 생략하면 배지를 그리지 않는다 — 성공 모달은 포인트 칩을 띄우지 않는다.
    */
   badgeText?: string;
+  /** 배지 아래 본문. 채점 결과의 해설을 담는다. 생략하면 그리지 않는다 */
+  description?: string;
+  /** 버튼 문구. 생략하면 프레임별 기본 문구를 쓴다 */
+  confirmText?: string;
   onConfirm: () => void;
 }
 
@@ -93,7 +97,7 @@ const VARIANTS: Record<
   },
 };
 
-export function QuizResultModal({ visible, variant, badgeText, onConfirm }: QuizResultModalProps) {
+export function QuizResultModal({ visible, variant, badgeText, description, confirmText, onConfirm }: QuizResultModalProps) {
   const config = VARIANTS[variant];
 
   return (
@@ -144,8 +148,24 @@ export function QuizResultModal({ visible, variant, badgeText, onConfirm }: Quiz
             </View>
           ) : null}
 
+          {description ? (
+            <Text
+              style={{
+                marginTop: 12,
+                alignSelf: 'stretch',
+                textAlign: 'center',
+                fontFamily: 'Pretendard-Regular',
+                fontSize: 14,
+                lineHeight: 22,
+                color: '#4e4e4e',
+              }}
+            >
+              {description}
+            </Text>
+          ) : null}
+
           <View style={{ marginTop: 24, alignSelf: 'stretch' }}>
-            <Button color="primary" bold text={config.confirmText} onPress={onConfirm} />
+            <Button color="primary" bold text={confirmText ?? config.confirmText} onPress={onConfirm} />
           </View>
         </View>
       </View>

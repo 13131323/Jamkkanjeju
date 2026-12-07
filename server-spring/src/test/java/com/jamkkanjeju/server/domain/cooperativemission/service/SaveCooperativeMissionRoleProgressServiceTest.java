@@ -51,7 +51,7 @@ class SaveCooperativeMissionRoleProgressServiceTest {
     private CooperativeMissionRoleProgress role;
 
     @BeforeEach void setup() {
-        service=new CooperativeMissionService(users,missions,teams,participants,roles,cards,statuses,granter,validator,storage,verifier,CLOCK);
+        service=new CooperativeMissionService(users,missions,teams,participants,roles,cards,statuses,granter,validator,storage,verifier,new com.jamkkanjeju.server.domain.map.service.TravelEstimator(), new com.jamkkanjeju.server.domain.mission.service.MissionCompletionChecker(), CLOCK, org.mockito.Mockito.mock(com.jamkkanjeju.server.domain.map.service.VisitedLocationRecorder.class));
         var p=participant(activeUser(15L),team,ParticipantStatus.ACCEPTED,ParticipantRole.MEMBER);
         ReflectionTestUtils.setField(p,"id",101L);
         role=CooperativeMissionRoleProgress.builder().participant(p).roleCard(card(1L))

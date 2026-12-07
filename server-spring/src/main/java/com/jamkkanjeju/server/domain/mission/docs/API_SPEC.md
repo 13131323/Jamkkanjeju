@@ -11,9 +11,9 @@
 
 사용자가 미션을 클릭하여 미션 홈 화면에 진입할 때 호출한다.
 
-인증이 필요한 API이며, 공통 미션 ID로 미션의 유형과 제목, 설명, 단계 정보 및 현재 사용자에게 아직 한 번도 지급되지 않은 보상 정보를 조회한다. 요청에 미션 유형을 별도로 전달하지 않는다.
+인증이 필요한 API이며, 공통 미션 ID로 미션의 유형과 제목, 설명, 단계 정보, 현재 사용자의 미션 완료 여부와 미션에 설정된 보상 및 항목별 수령 여부를 조회한다. 요청에 미션 유형을 별도로 전달하지 않는다.
 
-같은 미션을 여러 번 진행하더라도 해당 미션에서 현재 사용자에게 한 번이라도 지급된 보상은 `remainingReward`의 해당 항목을 `null`로 반환한다. 보상이 설정되어 있지 않은 경우에도 해당 항목은 `null`로 반환한다.
+완료한 미션도 조회할 수 있다. 프론트는 `isCompleted`가 `true`이면 시작 버튼을 "미션 완료"로 비활성화하고, 받은 보상(`isReceived=true`)에 획득 표시를 한다. 보상이 설정되어 있지 않은 항목만 `null`로 반환한다.
 
 비활성화된 미션은 조회할 수 없다.
 
@@ -66,15 +66,20 @@ Status Code : `200 OK`
 | `missionType` | string | 미션 유형. `CULTURE \| COOPERATIVE \| TREASURE` |
 | `missionTitle` | string | 미션 제목 |
 | `description` | string | 미션 설명 |
-| `remainingReward` | object | 현재 사용자에게 아직 한 번도 지급되지 않은 미션 보상 정보. 남은 보상이 없어도 객체를 반환하며 각 항목은 모두 `null` |
-| `remainingReward.arCharacter` | object, null | 해당 미션에서 아직 지급되지 않은 AR 캐릭터 보상. 이미 지급됐거나 캐릭터 보상이 없으면 `null` |
-| `remainingReward.arCharacter.id` | integer | AR 캐릭터 ID |
-| `remainingReward.arCharacter.name` | string | AR 캐릭터 이름 |
-| `remainingReward.arCharacter.imageUrl` | string | AR 캐릭터 이미지 URL |
-| `remainingReward.point` | integer, null | 해당 미션에서 아직 지급되지 않은 포인트 보상. 이미 지급됐거나 포인트 보상이 없으면 `null` |
-| `remainingReward.coupon` | object, null | 해당 미션에서 아직 지급되지 않은 쿠폰 보상. 이미 지급됐거나 쿠폰 보상이 없으면 `null` |
-| `remainingReward.coupon.couponLocation` | string, null | 쿠폰 사용처. 연결된 장소가 없으면 `null` |
-| `remainingReward.coupon.couponPrice` | integer | 쿠폰 금액 |
+| `isCompleted` | boolean | 현재 사용자가 이 미션을 완료했는지. 중단으로 끝낸 문화·보물찾기 미션과 보상 0개로 끝난 협동 미션도 `true` |
+| `reward` | object | 미션에 설정된 보상과 항목별 수령 여부. 설정된 보상이 없어도 객체를 반환하며 각 항목은 `null` |
+| `reward.arCharacter` | object, null | AR 캐릭터 보상. 설정되지 않았으면 `null` |
+| `reward.arCharacter.id` | integer | AR 캐릭터 ID |
+| `reward.arCharacter.name` | string | AR 캐릭터 이름 |
+| `reward.arCharacter.imageUrl` | string | AR 캐릭터 이미지 URL |
+| `reward.arCharacter.isReceived` | boolean | 이 미션에서 현재 사용자가 받았는지 |
+| `reward.point` | object, null | 포인트 보상. 설정되지 않았으면 `null` |
+| `reward.point.amount` | integer | 포인트 |
+| `reward.point.isReceived` | boolean | 이 미션에서 현재 사용자가 받았는지 |
+| `reward.coupon` | object, null | 쿠폰 보상. 설정되지 않았으면 `null` |
+| `reward.coupon.couponLocation` | string, null | 쿠폰 사용처. 연결된 장소가 없으면 `null` |
+| `reward.coupon.couponPrice` | integer | 쿠폰 금액 |
+| `reward.coupon.isReceived` | boolean | 이 미션에서 현재 사용자가 받았는지 |
 | `steps` | object[] | 미션 단계 목록. `step` 오름차순으로 반환 |
 | `steps[].step` | integer | 단계 번호 |
 | `steps[].stepTitle` | string | 단계 제목 |
@@ -86,16 +91,19 @@ Status Code : `200 OK`
   "missionType": "CULTURE",
   "missionTitle": "오늘의 제주 퀴즈",
   "description": "제주의 퀴즈를 맞춰보세요.",
-  "remainingReward": {
+  "isCompleted": false,
+  "reward": {
     "arCharacter": {
       "id": 7,
       "name": "돌담이",
-      "imageUrl": "https://example.com/characters/stone-spirit.png"
+      "imageUrl": "https://example.com/characters/stone-spirit.png",
+      "isReceived": false
     },
-    "point": 100,
+    "point": { "amount": 100, "isReceived": false },
     "coupon": {
       "couponLocation": "종화네 막국수",
-      "couponPrice": 1000
+      "couponPrice": 1000,
+      "isReceived": false
     }
   },
   "steps": [
@@ -118,7 +126,7 @@ Status Code : `200 OK`
 }
 ```
 
-해당 미션의 보상 3개가 모두 한 번 이상 지급된 경우
+미션을 완료했고 보상 중 캐릭터·포인트만 받은 경우
 
 ```json
 {
@@ -126,10 +134,20 @@ Status Code : `200 OK`
   "missionType": "CULTURE",
   "missionTitle": "오늘의 제주 퀴즈",
   "description": "제주의 퀴즈를 맞춰보세요.",
-  "remainingReward": {
-    "arCharacter": null,
-    "point": null,
-    "coupon": null
+  "isCompleted": true,
+  "reward": {
+    "arCharacter": {
+      "id": 7,
+      "name": "돌담이",
+      "imageUrl": "https://example.com/characters/stone-spirit.png",
+      "isReceived": true
+    },
+    "point": { "amount": 100, "isReceived": true },
+    "coupon": {
+      "couponLocation": "종화네 막국수",
+      "couponPrice": 1000,
+      "isReceived": false
+    }
   },
   "steps": [
     {

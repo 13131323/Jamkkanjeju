@@ -30,15 +30,15 @@ describe('resolveNearestTreasure', () => {
 });
 
 describe('resolveSheetVisibility', () => {
-  it('닫힌 상태에서는 500m 안에 들어와야 열린다', () => {
-    expect(resolveSheetVisibility(600, false)).toBe(false);
-    expect(resolveSheetVisibility(500, false)).toBe(true);
+  it('닫힌 상태에서는 10m 안에 들어와야 열린다', () => {
+    expect(resolveSheetVisibility(11, false)).toBe(false);
+    expect(resolveSheetVisibility(10, false)).toBe(true);
   });
 
-  it('열린 상태는 1km까지 유지된다 — 경계에서 깜빡이지 않는다', () => {
-    expect(resolveSheetVisibility(600, true)).toBe(true);
-    expect(resolveSheetVisibility(1000, true)).toBe(true);
-    expect(resolveSheetVisibility(1001, true)).toBe(false);
+  it('열린 상태는 25m까지 유지된다 — 경계에서 깜빡이지 않는다', () => {
+    expect(resolveSheetVisibility(11, true)).toBe(true);
+    expect(resolveSheetVisibility(25, true)).toBe(true);
+    expect(resolveSheetVisibility(26, true)).toBe(false);
   });
 
   it('거리를 모르면 열지 않는다', () => {
@@ -47,9 +47,9 @@ describe('resolveSheetVisibility', () => {
 });
 
 describe('shouldLeaveCamera', () => {
-  it('1km를 벗어나면 지도로 돌아간다', () => {
-    expect(shouldLeaveCamera(1001)).toBe(true);
-    expect(shouldLeaveCamera(1000)).toBe(false);
+  it('25m를 벗어나면 지도로 돌아간다', () => {
+    expect(shouldLeaveCamera(26)).toBe(true);
+    expect(shouldLeaveCamera(25)).toBe(false);
   });
 
   it('거리를 모르는 동안에는 카메라를 닫지 않는다', () => {

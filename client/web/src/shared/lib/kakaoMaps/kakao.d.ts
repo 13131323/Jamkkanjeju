@@ -13,6 +13,16 @@ declare namespace kakao {
       getNorthEast(): LatLng;
     }
 
+    /** 지도 컨테이너 기준 화면 좌표(px) */
+    class Point {
+      constructor(x: number, y: number);
+    }
+
+    /** 화면 좌표와 위경도를 서로 바꾼다 */
+    interface MapProjection {
+      coordsFromContainerPoint(point: Point): LatLng;
+    }
+
     interface MapOptions {
       center: LatLng;
       level?: number;
@@ -26,6 +36,7 @@ declare namespace kakao {
       setLevel(level: number): void;
       getLevel(): number;
       getBounds(): LatLngBounds;
+      getProjection(): MapProjection;
     }
 
     interface MarkerOptions {

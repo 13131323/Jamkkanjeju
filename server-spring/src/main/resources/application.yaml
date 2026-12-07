@@ -107,4 +107,4 @@ management:
 logging:
   level:
     org.hibernate.SQL: off
-    com.jamkkanjeju.server: warn
+    com.jamkkanjeju.server: debug

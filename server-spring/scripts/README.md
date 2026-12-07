@@ -1,55 +1,54 @@
-# TourAPI 장소 수집
+# TourAPI 장소 마이그레이션 생성
 
-`insert_location.ps1`은 제주 법정동 코드와 도메인 분류 규칙으로 수집하여 Spring LOCATION 테이블에 새 장소만 추가한다. Spring 서버·Maven 빌드·Python 없이 PowerShell 7에서 독립 실행한다.
+`generate_location_migration.ps1`은 제주 TourAPI 장소를 수집해 LOCATION 초기 데이터 마이그레이션 `src/main/resources/db/migration/V2__insert_location.sql`을 생성한다. DB에 직접 저장하지 않는다. Spring 서버·Maven 빌드·Python 없이 PowerShell 7에서 독립 실행한다.
 
 ## 수집 규칙
 
 - TourAPI `areaBasedList2`, 제주 법정동 지역 코드 `lDongRegnCd=50`, 페이지당 1,000건으로 전체 페이지를 조회한다. 콘텐츠 유형별로 나누거나 `contentTypeId`로 제한하지 않는다.
-- 분류체계 대분류 `lclsSystm1`에 따라 EV=축제·공연·행사, EX=체험관광, FD=음식, SH=쇼핑, VE=문화관광, LS=레저스포츠만 저장한다. 숙박·역사관광·자연관광 등 다른 대분류는 제외한다.
-- 제목을 trim하고 주소는 비어 있지 않은 addr1·addr2를 공백 하나로 연결한다. 제목·주소 누락, 제목 100자·주소 255자 초과, 좌표 오류는 건너뛰지 않고 전체 적재 전에 실패시킨다.
+- 분류체계 대분류 `lclsSystm1`에 따라 VE=문화관광, EX=체험관광, LS=레저스포츠는 전부, FD=음식은 무작위 30개만 마이그레이션에 포함한다. 축제·공연·행사, 쇼핑, 숙박 등 다른 대분류는 제외한다.
+- 제목을 trim하고 주소는 비어 있지 않은 addr1·addr2를 공백 하나로 연결한다. 제목·주소 누락, 제목 100자·주소 255자 초과, 좌표 오류는 건너뛰지 않고 파일 생성 전에 실패시킨다.
 - 인증 반경은 모두 100m이다. mapx는 longitude, mapy는 latitude에 저장한다.
-- 전체 조회 건수, 페이지 번호·건수, 일정한 totalCount, 제주 지역 코드를 확인한다. 중복 contentId나 페이지 누락은 전체 적재 전에 중단한다.
-- 모든 대상을 검증한 뒤 contentId 오름차순으로 적재한다. ID를 직접 지정하지 않는다.
-- 기존 content_id는 건너뛴다. 기존 행은 수정하거나 삭제하지 않고 새 content_id만 추가한다. 기존 미션·쿠폰·방문 기록 등의 장소 참조를 유지한다.
-- 실제 저장은 단일 트랜잭션이다. SQL 실행 중 실패하면 커밋하지 않으며 전체 저장 후 contentId별 존재 건수를 확인한다. COMMIT 전 임시 테이블 CHECK로 저장 건수를 검증하고 실패하면 전체 트랜잭션을 롤백한다. COMMIT 후 결과 출력도 확인한다.
+- 전체 조회 건수, 페이지 번호·건수, 일정한 totalCount, 제주 지역 코드를 확인한다. 중복 contentId나 페이지 누락은 파일 생성 전에 중단한다.
+- 모든 대상을 검증한 뒤 contentId 오름차순으로 INSERT한다. ID를 직접 지정하지 않는다.
+
+## 목업 데이터와의 관계
+
+`V3__insert_initial_data.sql`의 목업 데이터는 장소를 content_id로 하드코딩하지 않고 분류별 content_id 오름차순 순번으로 골라 보물찾기·협동 미션, 음식점 쿠폰, 방문 기록·방명록을 만든다. 장소 마이그레이션을 다시 생성해도 목업 데이터는 수정하지 않아도 된다.
 
 ## 사전 준비
 
-1. PowerShell 7과 Docker Desktop을 준비한다.
+1. PowerShell 7을 준비한다.
 2. 현재 프로젝트의 `.env`에 `TOUR_API_SERVICE_KEY`를 설정한다. 기존 Spring TourApiClient와 동일하게 디코딩된 원문 키를 넣는다.
-3. 로컬 Compose의 `mysql` 서비스가 실행 중이고 Flyway의 LOCATION 스키마가 이미 적용되어 있어야 한다.
-
-이 스크립트는 컨테이너를 기동하거나 스키마·Flyway·목 데이터 SQL을 실행하지 않는다. Azure DB 설정 파일도 읽지 않는다. DB 접속은 로컬 Compose의 `mysql` 서비스 내부 환경변수 MYSQL_USER·MYSQL_PASSWORD·MYSQL_DATABASE를 사용하며 호스트의 MYSQL_HOST·MYSQL_PORT로 외부 DB에 연결하지 않는다.
 
 ## 실행
 
 프로젝트 루트에서 실행한다.
 
 ```powershell
-cd D:\tour\jamkkanjeju\server-spring
+cd C:\Projects\Jamkkanjeju\server-spring
 ```
 
-먼저 수집·검증과 분류별 개수만 확인한다. 이 옵션은 실제 TourAPI를 호출하지만 DB에 연결하거나 저장하지 않는다.
+먼저 수집·검증과 분류별 개수만 확인한다. 실제 TourAPI를 호출하지만 파일을 쓰지 않는다.
 
 ```powershell
-pwsh -File .\scripts\insert_location.ps1 -DryRun
+pwsh -File .\scripts\generate_location_migration.ps1 -DryRun
 ```
 
-로컬 Docker MySQL에 없는 장소만 실제 추가한다.
+마이그레이션 파일을 생성한다. `-Seed`를 주면 같은 TourAPI 응답에서 같은 음식점 30개를 고르고, 생략하면 매번 다르게 고른다.
 
 ```powershell
-pwsh -File .\scripts\insert_location.ps1
+pwsh -File .\scripts\generate_location_migration.ps1 -Seed 20261129
 ```
 
-도움말만 확인한다. API·DB를 호출하지 않는다.
+도움말만 확인한다. API를 호출하지 않는다.
 
 ```powershell
-pwsh -File .\scripts\insert_location.ps1 -Help
+pwsh -File .\scripts\generate_location_migration.ps1 -Help
 ```
 
-TourAPI 설정은 `.env`의 TOUR_API_BASE_URL·TOUR_API_SERVICE_KEY·TOUR_API_MOBILE_OS·TOUR_API_MOBILE_APP을 사용하며 같은 프로세스 환경변수가 있으면 우선한다. 키가 비어 있으면 실패한다. 인증키와 비밀번호는 출력하지 않는다.
+TourAPI 설정은 `.env`의 TOUR_API_BASE_URL·TOUR_API_SERVICE_KEY·TOUR_API_MOBILE_OS·TOUR_API_MOBILE_APP을 사용하며 같은 프로세스 환경변수가 있으면 우선한다. 키가 비어 있으면 실패한다. 인증키는 출력하지 않는다.
 
-재실행해도 기존 content_id는 건너뛰며 새 장소만 추가한다. inserted_count(추가), skipped_count(기존 장소 제외), verified_count(수집 대상 존재 확인)를 출력한다. 개발용 볼륨 삭제나 앱 재빌드는 필요하지 않다. 마이그레이션과 Flyway 이력은 변경하지 않는다.
+생성한 파일은 이미 Flyway가 적용된 DB에는 반영되지 않는다. 개발용 볼륨을 다시 만들고(`docker compose down -v`) 앱을 기동하면 Flyway가 V2(장소)·V3(기본·목업 데이터)를 적용한다.
 
 ## 지도 사진 캐시 사전 적재
 

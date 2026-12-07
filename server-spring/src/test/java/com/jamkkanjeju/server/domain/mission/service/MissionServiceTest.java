@@ -39,13 +39,18 @@ class MissionServiceTest {
     @Mock CooperativeMissionRepository cooperative;
     @Mock TreasureMissionRepository treasure;
     @Mock MissionRewardStatusRepository rewards;
+    @Mock com.jamkkanjeju.server.domain.culturemission.repository.CultureMissionProgressRepository cultureProgresses;
+    @Mock com.jamkkanjeju.server.domain.treasurehunt.repository.TreasureMissionProgressRepository treasureProgresses;
+    @Mock com.jamkkanjeju.server.domain.cooperativemission.repository.CooperativeMissionParticipantRepository cooperativeParticipants;
     MissionService service;
     User user;
     Mission mission;
 
     @BeforeEach
     void setup() {
-        service = new MissionService(users, missions, culture, cooperative, treasure, rewards);
+        service = new MissionService(users, missions, culture, cooperative, treasure, rewards,
+                cultureProgresses, treasureProgresses, cooperativeParticipants,
+                new com.jamkkanjeju.server.domain.mission.service.MissionCompletionChecker());
         user = activeUser(15L);
     }
 
@@ -112,13 +117,15 @@ class MissionServiceTest {
 
     @ParameterizedTest
     @EnumSource(MissionTypeCode.class)
-    void 유형별_미지급_보상과_정렬된_단계를_반환한다(MissionTypeCode code) {
+    void 유형별_보상과_미완료_상태와_정렬된_단계를_반환한다(MissionTypeCode code) {
         found(code, MissionActivationStatus.ACTIVE, true);
         var response = get();
         assertThat(response.missionType()).isEqualTo(code.name());
-        assertThat(response.remainingReward().arCharacter().id()).isEqualTo(9L);
-        assertThat(response.remainingReward().point()).isEqualTo(100);
-        assertThat(response.remainingReward().coupon().couponPrice()).isEqualTo(3000);
+        assertThat(response.isCompleted()).isFalse();
+        assertThat(response.reward().arCharacter().id()).isEqualTo(9L);
+        assertThat(response.reward().arCharacter().isReceived()).isFalse();
+        assertThat(response.reward().point().amount()).isEqualTo(100);
+        assertThat(response.reward().coupon().couponPrice()).isEqualTo(3000);
         assertThat(response.steps()).extracting(GetMissionHomeResponse.Step::step).containsExactly(1, 2);
         assertThat(mission.getMissionType().getSteps()).extracting(MissionStep::step).containsExactly(2, 1);
         verify(rewards).findById(new MissionRewardStatusId(31L, 15L));
@@ -134,10 +141,10 @@ class MissionServiceTest {
         if ((flags & 2) != 0) saved.grantPointReward();
         if ((flags & 4) != 0) saved.grantCouponReward();
         when(rewards.findById(new MissionRewardStatusId(31L, 15L))).thenReturn(Optional.of(saved));
-        var remaining = get().remainingReward();
-        assertThat(remaining.arCharacter() == null).isEqualTo((flags & 1) != 0);
-        assertThat(remaining.point() == null).isEqualTo((flags & 2) != 0);
-        assertThat(remaining.coupon() == null).isEqualTo((flags & 4) != 0);
+        var reward = get().reward();
+        assertThat(reward.arCharacter().isReceived()).isEqualTo((flags & 1) != 0);
+        assertThat(reward.point().isReceived()).isEqualTo((flags & 2) != 0);
+        assertThat(reward.coupon().isReceived()).isEqualTo((flags & 4) != 0);
         assertThat(saved.isArCharacterRewardGranted()).isEqualTo((flags & 1) != 0);
         assertThat(saved.isPointRewardGranted()).isEqualTo((flags & 2) != 0);
         assertThat(saved.isCouponRewardGranted()).isEqualTo((flags & 4) != 0);
@@ -149,12 +156,37 @@ class MissionServiceTest {
         found(MissionTypeCode.CULTURE, MissionActivationStatus.ACTIVE, false);
         var first = get();
         assertThat(get()).isEqualTo(first);
-        assertThat(first.remainingReward()).isEqualTo(new GetMissionHomeResponse.RemainingReward(null, null, null));
+        assertThat(first.reward()).isEqualTo(new GetMissionHomeResponse.Reward(null, null, null));
         assertThat(user.getPoint()).isZero();
         verify(rewards, times(2)).findById(new MissionRewardStatusId(31L, 15L));
         verifyNoMoreInteractions(rewards);
         verify(users, never()).save(any());
         verify(missions, never()).save(any());
+    }
+
+    @Test
+    void 문화_보물찾기는_완료한_진행도가_있으면_완료다() {
+        found(MissionTypeCode.CULTURE, MissionActivationStatus.ACTIVE, true);
+        var cultureProgress = com.jamkkanjeju.server.domain.culturemission.entity.CultureMissionProgress.builder()
+                .user(user).missionStatus(MissionProgressStatus.COMPLETED).currentQuizIndex(3).correctCount(1).build();
+        when(cultureProgresses.findByUserIdAndCultureMissionMissionId(15L, 31L)).thenReturn(Optional.of(cultureProgress));
+        assertThat(get().isCompleted()).isTrue();
+    }
+
+    @Test
+    void 협동은_수락된_참가자로_완료한_팀이_있어야_완료다() {
+        found(MissionTypeCode.COOPERATIVE, MissionActivationStatus.ACTIVE, true);
+        var team = com.jamkkanjeju.server.domain.cooperativemission.entity.CooperativeMissionProgress.builder()
+                .currentStep(3).teamToken("team").build();
+        team.complete(java.time.LocalDateTime.of(2026, 12, 6, 12, 0));
+        var pending = com.jamkkanjeju.server.domain.cooperativemission.entity.CooperativeMissionParticipant.builder()
+                .user(user).cooperativeMissionProgress(team)
+                .participantStatus(com.jamkkanjeju.server.domain.cooperativemission.entity.ParticipantStatus.PENDING)
+                .participantRole(com.jamkkanjeju.server.domain.cooperativemission.entity.ParticipantRole.MEMBER).build();
+        when(cooperativeParticipants.findAllByUserIdAndMissionId(15L, 31L)).thenReturn(java.util.List.of(pending));
+        assertThat(get().isCompleted()).isFalse();
+        pending.accept(java.time.LocalDateTime.of(2026, 12, 6, 11, 0));
+        assertThat(get().isCompleted()).isTrue();
     }
 
     @Test

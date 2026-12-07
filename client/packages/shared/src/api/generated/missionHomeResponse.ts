@@ -5,7 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { AppMissionModelsMissionType } from './appMissionModelsMissionType';
-import type { RemainingRewardResponse } from './remainingRewardResponse';
+import type { FullRewardDetailResponse } from './fullRewardDetailResponse';
 import type { MissionStepResponse } from './missionStepResponse';
 
 /**
@@ -18,6 +18,9 @@ export interface MissionHomeResponse {
   missionType: AppMissionModelsMissionType;
   missionTitle: string;
   description: string;
-  remainingReward: RemainingRewardResponse;
+  /** 현재 사용자가 이 미션을 완료했는지. 중단으로 끝낸 미션과 보상 0개로 끝난 협동 미션도 true */
+  isCompleted: boolean;
+  /** 미션에 설정된 보상과 항목별 수령 여부. 설정되지 않은 항목만 null */
+  reward: FullRewardDetailResponse;
   steps: MissionStepResponse[];
 }

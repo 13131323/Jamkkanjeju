@@ -28,6 +28,8 @@ class SyncLocationsRequestTest {
         assertThat(factory.getValidator().validate(request(List.of(add(2, Double.NaN, "음식")), List.of()))).isNotEmpty();
         assertThat(factory.getValidator().validate(request(List.of(add(2, 91, "음식")), List.of()))).isNotEmpty();
         assertThat(factory.getValidator().validate(request(List.of(add(2, 33.5, "미지원")), List.of()))).isNotEmpty();
+        assertThat(factory.getValidator().validate(request(List.of(add(2, 33.5, "쇼핑")), List.of()))).isNotEmpty();
+        assertThat(factory.getValidator().validate(request(List.of(add(2, 33.5, "축제·공연·행사")), List.of()))).isNotEmpty();
     }
     @Test void duplicateAndOverlappingTargetsAreRejected() {
         assertThat(factory.getValidator().validate(request(List.of(add(2, 33.5, "음식"), add(2, 33.5, "음식")), List.of()))).isNotEmpty();

@@ -178,7 +178,7 @@ export function CouponModalCard({ couponId, usedAt, couponLocation, couponPrice,
         </div>
 
         <div className="shrink-0 px-4 pt-4" style={{ paddingBottom: SHEET_BOTTOM_PADDING }}>
-          {/* 지도 모달의 CTA와 같은 pill 버튼 — MissionListItem의 "미션 시작"을 그대로 쓴다.
+          {/* 지도 모달의 CTA와 같은 pill 버튼 — MissionListItem의 "미션 홈 가기"를 그대로 쓴다.
               이 시트만 rounded-lg 각진 버튼이라 같은 지도 위에서 모양이 갈렸다. 색도 그 CTA의
               tertiary-800에 맞춘다. 높이는 장소 상세의 "미션 시작하기"와 같은 h-12로 맞춰 둔다
               (padding으로 높이를 만들면 글자 크기에 따라 버튼마다 높이가 갈린다).

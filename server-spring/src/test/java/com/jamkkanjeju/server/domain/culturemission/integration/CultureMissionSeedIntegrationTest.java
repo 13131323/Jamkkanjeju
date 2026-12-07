@@ -38,9 +38,9 @@ class CultureMissionSeedIntegrationTest extends MySqlIntegrationTestSupport {
                 """, Integer.class)).isEqualTo(10);
     }
 
-    @Test void 포인트와_기존쿠폰보유내역은_유지한다() {
+    @Test void 포인트는_0이고_보유쿠폰은_없다() {
         assertThat(jdbc.queryForObject("select point from user where id=1", Integer.class)).isZero();
         assertThat(jdbc.queryForList("select coupon_id from acquired_coupon where user_id=1 order by coupon_id", Long.class))
-                .containsExactly(1L, 2L);
+                .isEmpty();
     }
 }

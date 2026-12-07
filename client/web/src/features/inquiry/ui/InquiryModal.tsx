@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useBackDismiss } from '@shared/lib/backNavigation';
 
 const INQUIRY_MAX_LENGTH = 500;
 
@@ -11,6 +12,7 @@ const INQUIRY_MAX_LENGTH = 500;
  * 문의 내용은 한 줄 입력이 아니라 여러 줄이 필요해 `TravelNoteWritePage`의 textarea 스타일을 쓴다.
  */
 export function InquiryModal({ onClose }: { onClose: () => void }) {
+  useBackDismiss(onClose);
   const [content, setContent] = useState('');
   const [isVisible, setIsVisible] = useState(false);
 

@@ -8,6 +8,7 @@ import { reissueWebViewAuth } from '@/components/HomeWebView/reissueWebViewAuth'
 import { buildWebViewBootstrapScript } from '@/components/HomeWebView/webViewBootstrapScript';
 import { INVALID_HEADING } from '@/hooks/useTreasureLocation';
 import { useWebViewRecovery } from '@/hooks/useWebViewRecovery';
+import { moveAdminPositionTo } from '@/store/adminLocation';
 import type { Coords } from '@/utils/geo';
 import { shouldSendForHeading, shouldSendForPosition } from './throttle';
 
@@ -139,6 +140,11 @@ export function TreasureHuntMap({ path = DEFAULT_TREASURE_MAP_PATH, coords, head
         }
         // 이 화면이 여는 /map?mode=treasure도 GET /api/v1/map/contents를 부르고 그 API는 401을 낸다.
         // 다른 WebView 5곳에는 이 갈래가 있었는데 여기만 빠져 있었다(같은 문서 §D).
+        if (msg.type === 'ADMIN_POSITION_SET') {
+          // 관리자만 반영된다. 바뀐 좌표는 useTreasureLocation이 이동량 구독으로 다시 계산해 보낸다
+          void moveAdminPositionTo(msg.payload);
+          return;
+        }
         if (msg.type === 'AUTH_TOKEN_REQUEST') {
           void reissueWebViewAuth(webViewRef, msg.payload.accessToken);
           return;

@@ -1,11 +1,10 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import * as Location from 'expo-location';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { isRewardExhausted, TREASURE_TARGET_COUNT } from '@packages/shared';
+import { TREASURE_TARGET_COUNT, wasApiErrorNotified } from '@packages/shared';
 import { FullBleed } from '@/components/FullBleed/FullBleed';
 import { MissionCancelModal } from '@/components/Mission/MissionCancelModal/MissionCancelModal';
 import { SkeletonBlock } from '@/components/SkeletonBlock/SkeletonBlock';
@@ -24,6 +23,7 @@ import { Treasure, TREASURE_TYPE, toTreasures } from '@/constants/treasureHunt';
 import type { TreasureRewardModalVariant } from '@/components/Treasure/TreasureRewardModal/rewardModalText';
 import {
   mergeGrantedRewards,
+  readApiErrorCode,
   resolveTreasureLocationId,
   resolveTreasureProgressFailure,
   resolveTreasureRewardLabel,
@@ -31,7 +31,10 @@ import {
   toFoundTreasureIndexes,
   toPlaceDescription,
   toTreasureSpots,
+  TREASURE_LOCATION_NOT_VISITED,
+  TREASURE_LOCATION_NOT_VISITED_MESSAGE,
 } from '@/constants/treasureMission';
+import { useToast } from '@/components/Toast/Toast';
 import { useMissionCancelGuard } from '@/hooks/useMissionCancelGuard';
 import { useTreasureDistanceToast } from '@/hooks/useTreasureDistanceToast';
 import { useTreasureLocation } from '@/hooks/useTreasureLocation';
@@ -40,11 +43,11 @@ import {
   useStartTreasureMissionApiV1TreasureMissionsTreasureMissionIdProgressPost,
   useStopTreasureMissionApiV1TreasureMissionsTreasureMissionProgressIdProgressStopPatch,
 } from '@/services/api/treasure-mission/treasure-mission';
-import { applyAdminPosition } from '@/store/adminLocation';
 import { useMissionCompleteStore } from '@/store/missionComplete';
 import { useTreasureProgressStore } from '@/store/treasureProgress';
 import { MIN_BOTTOM_INSET } from '@/styles/safeArea';
 import { navigate } from '@/utils/navigate';
+import { readMissionCoordinates } from '@/utils/missionCoordinates';
 import { resolveNearestTreasure, resolveSheetVisibility, shouldLeaveCamera } from '@/utils/treasureProximity';
 
 /**
@@ -80,32 +83,15 @@ const HEADER_SCRIM_BELOW_STATUS_BAR = 175 - 44;
  * 서버에 보낼 현재 좌표. 측위하지 못했으면 `null`이다.
  *
  * useTreasureLocation의 좌표를 쓰지 않는 이유: 그쪽은 심사위원용 모드에서 접근 시뮬레이션이 돌아
- * 보물 주변의 가짜 좌표를 흘려보낸다. 서버에 보내는 값은 보물 좌표를 뽑는 **기준점**이라,
- * 시뮬레이션이 다가가는 대상 자체가 그 좌표에서 나온다 — 섞으면 기준점이 매번 움직인다.
+ * 보물 주변의 가짜 좌표를 흘려보낸다. 서버는 시작 요청의 좌표로 **미션 장소 방문 여부**를 판정하고,
+ * 진행도 저장·중단에서는 다음 장소까지의 거리를 계산하므로 실제 측위 좌표를 보낸다.
  *
- * **고정 좌표 폴백을 두지 않는다.** 예전에는 측위가 비면 제주 중심(33.3614, 126.5294)을
- * 대신 보냈는데, `getLastKnownPositionAsync()`는 캐시가 비어 있으면(앱을 막 켠 직후, 위치를
- * 방금 켠 직후) 곧바로 null을 준다 — 심사위원용 모드가 꺼져 있어도 그 고정 좌표가 그대로
- * 서버로 나갔다. 진행도 API의 latitude/longitude는 (1) 보물 좌표를 뽑는 기준점과 (2) 완료 후
- * 다음 장소까지의 거리라, 서귀포에 있는 사람의 보물이 제주 중심에 뿌려져 **걸어서 닿을 수 없는
- * 미션**이 된다. 캐시가 비면 실제로 측위하고(useCurrentCoordsOnce와 같은 순서·정확도),
- * 그마저 실패하면 지어낸 좌표를 보내는 대신 null을 돌려 호출부가 판단하게 한다.
+ * **고정 좌표 폴백을 두지 않는다.** 측위가 비면 지어낸 좌표를 보내는 대신 null을 돌려 호출부가
+ * 판단하게 한다. 권한 요청·캐시 우선 측위·관리자 좌표 보정은 협동 미션과 같은 readMissionCoordinates를 쓴다.
  */
 async function readCoordinates(): Promise<{ latitude: number; longitude: number } | null> {
-  try {
-    const permission = await Location.requestForegroundPermissionsAsync();
-    if (permission.status !== 'granted') return null;
-    // 캐시가 있으면 그대로 쓴다 — GPS 측위는 실외에서도 몇 초가 걸린다
-    const last = await Location.getLastKnownPositionAsync();
-    if (last) return applyAdminPosition({ latitude: last.coords.latitude, longitude: last.coords.longitude });
-
-    // 캐시가 없을 때만 실제로 측위한다. 기준점은 수십 m 오차로 뒤집히지 않으므로 Balanced면 충분하다
-    const current = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-    return applyAdminPosition({ latitude: current.coords.latitude, longitude: current.coords.longitude });
-  } catch {
-    // 권한 거부·측위 실패. 호출부가 좌표 없는 상태를 처리한다
-    return null;
-  }
+  const result = await readMissionCoordinates();
+  return result.ok ? result.coords : null;
 }
 
 export default function TreasureHuntScreen() {
@@ -160,15 +146,15 @@ export default function TreasureHuntScreen() {
    * 이미 불러 뒀으므로 인트로를 거쳐 들어오면 캐시에서 즉시 온다 — 홈의 "진행중인 미션"으로
    * 곧장 들어온 경우에만 한 번 기다린다.
    */
-  const introCompletion = isMissionHomePending ? null : isRewardExhausted(missionHome?.remainingReward);
+  const introCompletion = isMissionHomePending ? null : (missionHome?.isCompleted ?? false);
   const grantedArCharacter = useTreasureProgressStore((state) => state.grantedReward?.arCharacter ?? null);
-  const arCharacter = grantedArCharacter ?? missionHome?.remainingReward?.arCharacter ?? null;
+  const arCharacter = grantedArCharacter ?? missionHome?.reward?.arCharacter ?? null;
   /**
    * 장소 소개 카드가 실제로 차지한 높이(px). 거리 안내 토스트가 이 카드 바로 위에 서는 데 쓴다.
    * 카드가 onLayout으로 알려 준다 — 문구가 두 줄이 되면 상수(minHeight 74)보다 높아진다.
    */
   const [summaryCardHeight, setSummaryCardHeight] = useState(TREASURE_PLACE_SUMMARY_CARD_HEIGHT);
-  /** step1 시트가 열려 있는지. 500m 진입 / 1km 이탈로 갈린다 */
+  /** step1 시트가 열려 있는지. 10m 진입 / 25m 이탈로 갈린다 */
   const [isEnterSheetVisible, setIsEnterSheetVisible] = useState(false);
   /**
    * 시트를 손으로 끌어내려 닫았는지.
@@ -190,7 +176,7 @@ export default function TreasureHuntScreen() {
   const saveCompleteResult = useMissionCompleteStore((state) => state.save);
 
   // 진입 시 1회만 진행도를 만든다(이미 진행 중이면 서버가 기존 것을 돌려준다).
-  const { mutate: startMission, data: started, isPending: isStarting, isError: hasStartFailed } = useStartTreasureMissionApiV1TreasureMissionsTreasureMissionIdProgressPost();
+  const { mutate: startMission, data: started, isPending: isStarting, isError: hasStartFailed, error: startError } = useStartTreasureMissionApiV1TreasureMissionsTreasureMissionIdProgressPost();
   const saveProgress = useSaveTreasureMissionProgressApiV1TreasureMissionsTreasureMissionProgressIdProgressPatch();
   const stopProgress = useStopTreasureMissionApiV1TreasureMissionsTreasureMissionProgressIdProgressStopPatch();
 
@@ -216,6 +202,16 @@ export default function TreasureHuntScreen() {
       startMission({ treasureMissionId, params: coords });
     })();
   }, [treasureMissionId, startMission, photoOnly]);
+
+  // 미션 장소의 인증 반경 밖에서 시작하면 서버가 거절한다. 실패 안내 대신 토스트를 띄우고 인트로로 되돌린다.
+  // 서버 메시지는 공통 API 오류 토스트가 이미 띄운다 — 그 경우에는 같은 문구를 한 번 더 띄우지 않는다.
+  // 토스트는 루트 ToastProvider에 떠 있으므로 화면을 옮겨도 사라지지 않는다.
+  const { show: showToast } = useToast();
+  useEffect(() => {
+    if (readApiErrorCode(startError) !== TREASURE_LOCATION_NOT_VISITED) return;
+    if (!wasApiErrorNotified(startError)) showToast(TREASURE_LOCATION_NOT_VISITED_MESSAGE);
+    navigate.replaceProgrammatic({ pathname: '/mission/intro', params: { mission: 'treasure', missionId: String(treasureMissionId) } });
+  }, [startError, showToast, treasureMissionId]);
 
   // 시작 응답이 오면 스토어를 서버 값으로 맞춘다. 이어하기면 isFound가 켜진 보물이 섞여 온다.
   // 응답이 온 순간 한 번만 반영한다 — 이후 진행(진행도 저장 응답)을 덮어쓰면 안 된다.
@@ -306,7 +302,7 @@ export default function TreasureHuntScreen() {
   // 거리 안내 토스트는 지도 화면에서만 띄운다 — 카메라·촬영 중에 화면을 가리지 않는다
   // 시트가 떠 있는 동안에는 토스트를 띄우지 않는다.
   //
-  // "반경 밖에서만 토스트"만으로는 부족하다 — resolveSheetVisibility가 진입 500m / 유지 1km
+  // "반경 밖에서만 토스트"만으로는 부족하다 — resolveSheetVisibility가 진입 10m / 유지 25m
   // 히스테리시스를 쓰기 때문에, 500m로 들어가 시트를 띄운 뒤 700m로 물러나면 시트는 열린 채
   // 거리 조건은 "밖"이 되어 둘이 같은 화면에 겹친다. 시트가 곧 그 안내를 대신하므로 끈다.
   useTreasureDistanceToast(nearestDistance, !photoOnly && phase === 'map' && !isSheetOpen, placeDescription === null ? null : summaryCardHeight);
@@ -462,7 +458,7 @@ export default function TreasureHuntScreen() {
 
       const coords = await readCoordinates();
       // 좌표를 못 읽었으면 저장을 보내지 않는다 — 지어낸 기준점으로 저장하면 완료 후 '다음 장소'
-      // 거리가 엉뚱해진다. 반경 500m 안에서만 여기까지 오므로(=이미 fix가 있다) 실제로는
+      // 거리가 엉뚱해진다. 반경 10m 안에서만 여기까지 오므로(=이미 fix가 있다) 실제로는
       // 거의 닿지 않는 갈래이고, 못 찾은 상태로 두면 다시 탭하는 것이 곧 재시도다.
       if (!coords) {
         mutationLock.current = false;
@@ -560,10 +556,10 @@ export default function TreasureHuntScreen() {
   /**
    * 설명 문구에 들어갈 보상 이름.
    *
-   * 지급 전이라 grantedReward는 아직 비어 있다. 미션 홈의 remainingReward가 이름·금액을 이미
+   * 지급 전이라 grantedReward는 아직 비어 있다. 미션 홈의 reward가 이름·금액을 이미
    * 들고 있어 그쪽을 읽는다(촬영 화면이 캐릭터 이름을 얻는 경로와 같다).
    */
-  const selectedRewardLabel = resolveTreasureRewardLabel(selectedTreasure?.treasureType ?? null, missionHome?.remainingReward ?? null);
+  const selectedRewardLabel = resolveTreasureRewardLabel(selectedTreasure?.treasureType ?? null, missionHome?.reward ?? null);
 
   const handleModalConfirm = useCallback(() => {
     const treasure = selectedTreasure;
@@ -753,6 +749,7 @@ export default function TreasureHuntScreen() {
 
       {/* 지도(step0)에서만 마운트한다 — 카메라·촬영의 백은 단계 되돌리기라 모달이 뜨지 않는다 */}
       <MissionCancelModal
+        abandonEndsMission
         visible={cancelGuard.visible}
         // "잠깐 쉴게요" — 서버가 보물마다 진행도를 이미 저장해 뒀고, 다시 들어오면 시작 요청이
         // 같은 진행도(isFound 포함)를 돌려주므로 그대로 나가면 이어서 할 수 있다

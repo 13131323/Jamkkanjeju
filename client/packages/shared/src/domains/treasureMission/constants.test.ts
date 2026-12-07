@@ -10,14 +10,14 @@ describe('resolveTreasureDistanceHint', () => {
   it('반경 밖에서는 접근 안내를 띄운다', () => {
     expect(resolveTreasureDistanceHint(TREASURE_ENTER_RADIUS_METERS + 1)).toBe(TREASURE_APPROACH_HINT);
     expect(resolveTreasureDistanceHint(1200)).toBe(TREASURE_APPROACH_HINT);
-    // 유지 반경(1km)을 벗어난 거리도 "밖"이라 같은 안내다
+    // 유지 반경(25m)을 벗어난 거리도 "밖"이라 같은 안내다
     expect(resolveTreasureDistanceHint(TREASURE_KEEP_RADIUS_METERS + 1)).toBe(TREASURE_APPROACH_HINT);
   });
 
   it('반경 안에서는 문구가 없다 — 토스트 대신 step1 시트가 뜬다', () => {
     expect(resolveTreasureDistanceHint(TREASURE_ENTER_RADIUS_METERS)).toBeNull();
-    expect(resolveTreasureDistanceHint(499)).toBeNull();
-    expect(resolveTreasureDistanceHint(30)).toBeNull();
+    expect(resolveTreasureDistanceHint(9)).toBeNull();
+    expect(resolveTreasureDistanceHint(3)).toBeNull();
     expect(resolveTreasureDistanceHint(0)).toBeNull();
   });
 

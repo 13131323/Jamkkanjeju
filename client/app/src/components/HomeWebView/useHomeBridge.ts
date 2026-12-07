@@ -18,7 +18,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { gpsReportDelay, gpsReportDelayAfterAttempt } from '@/services/gpsReport';
 import { reportGps } from '@/services/gpsSender';
 import { saveImageToGallery, type SaveImageResult } from '@/services/saveImageToGallery';
-import { applyAdminPosition } from '@/store/adminLocation';
+import { applyAdminPosition, moveAdminPositionTo, subscribeAdminOffset } from '@/store/adminLocation';
 import { WEBVIEW_BOTTOM_INSET, webViewTopInset } from '@/styles/safeArea';
 import { resolveMissionNavigateTarget } from '@/utils/missionNavigateTarget';
 import { navigate } from '@/utils/navigate';
@@ -333,6 +333,10 @@ export function useHomeBridge(webViewRef: RefObject<WebView | null>) {
     return () => subscription.remove();
   }, [scheduleGpsReport]);
 
+  // 관리자가 지도를 길게 눌러 기준 위치를 옮기면(또는 저장해 둔 값을 불러오면) 지금 위치를 바로 다시 보낸다.
+  // 지도 마커가 곧장 그 지점으로 가고, 방문 장소 판정도 다음 정기 회차를 기다리지 않는다.
+  useEffect(() => subscribeAdminOffset(() => void pushCurrentLocation(true)), [pushCurrentLocation]);
+
   // listenFromWeb 호출까지 콜백 안으로 넣는다. 렌더 중에 부르면 ref를 넘기는 셈이 돼
   // react-hooks/refs가 잡는다 — 실제 파싱·검증은 메시지가 도착한 시점에만 일어난다.
   const onMessage = useCallback(
@@ -422,6 +426,10 @@ export function useHomeBridge(webViewRef: RefObject<WebView | null>) {
               navigate.dismissTo('/');
             })();
             return;
+          case 'ADMIN_POSITION_SET':
+            // 관리자만 반영된다. 일반 사용자 요청은 moveAdminPositionTo가 무시한다
+            void moveAdminPositionTo(msg.payload);
+            return;
           case 'SHARE_SHEET':
             // AI 엽서 결과 화면의 "공유". **화면은 web이 그대로 그리고**, 앱은 협동 미션 초대에서
             // 쓰던 그 시트(components/Share/ShareSheet)를 WebView 위에 올리기만 한다 —
@@ -443,5 +451,18 @@ export function useHomeBridge(webViewRef: RefObject<WebView | null>) {
   // useCallback으로 감싸 HomeWebView가 렌더마다 새 함수를 시트에 넘기지 않게 한다.
   const closeShareSheet = useCallback(() => setShareContent(null), []);
 
-  return { onMessage, shareContent, closeShareSheet };
+  /**
+   * 하드웨어 뒤로가기를 web에 넘긴다. web이 아직 PING을 보내지 않아 받을 수 없으면 false다.
+   * 앱 종료는 web의 홈 종료 확인 모달(EXIT_APP)로만 일어난다.
+   */
+  const notifyHardwareBack = useCallback(
+    (canGoBack: boolean): boolean => {
+      if (!readyRef.current) return false;
+      sendToWeb(webViewRef, { type: 'HARDWARE_BACK_PRESSED', payload: { canGoBack } });
+      return true;
+    },
+    [webViewRef],
+  );
+
+  return { onMessage, shareContent, closeShareSheet, notifyHardwareBack };
 }

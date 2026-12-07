@@ -44,7 +44,9 @@ class StartCooperativeMissionConcurrencyIntegrationTest extends CooperativeMissi
                     ready.countDown();
                     if (!go.await(20, TimeUnit.SECONDS)) throw new IllegalStateException("동시 시작 장벽 시간 초과");
                     var response = mvc.perform(post(URL, request.missionId())
-                            .header("Authorization", "Bearer " + request.token())).andReturn().getResponse();
+                            .header("Authorization", "Bearer " + request.token())
+                            .param("latitude", String.valueOf(PLACE_LATITUDE)).param("longitude", String.valueOf(PLACE_LONGITUDE)))
+                            .andReturn().getResponse();
                     String body = response.getContentAsString(StandardCharsets.UTF_8);
                     Number id = JsonPath.read(body, "$.cooperativeMissionProgressId");
                     String teamToken = JsonPath.read(body, "$.teamToken");

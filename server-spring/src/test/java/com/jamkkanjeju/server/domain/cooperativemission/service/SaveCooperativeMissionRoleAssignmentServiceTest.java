@@ -52,7 +52,7 @@ class SaveCooperativeMissionRoleAssignmentServiceTest {
 
     @BeforeEach void setUp() {
         service=new CooperativeMissionService(users,missions,teams,participants,roles,cards,statuses,granter,
-                imageValidator,blobStorageClient,photoVerifier,CLOCK);
+                imageValidator,blobStorageClient,photoVerifier,new com.jamkkanjeju.server.domain.map.service.TravelEstimator(), new com.jamkkanjeju.server.domain.mission.service.MissionCompletionChecker(), CLOCK, org.mockito.Mockito.mock(com.jamkkanjeju.server.domain.map.service.VisitedLocationRecorder.class));
         hostParticipant=identified(host,101L,ParticipantRole.HOST,ParticipantStatus.ACCEPTED);
         target=identified(activeUser(16L),102L,ParticipantRole.MEMBER,ParticipantStatus.ACCEPTED);
     }

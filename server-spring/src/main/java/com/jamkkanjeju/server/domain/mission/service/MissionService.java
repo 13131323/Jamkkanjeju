@@ -9,7 +9,7 @@ import com.jamkkanjeju.server.domain.culturemission.entity.CultureMission;
 import com.jamkkanjeju.server.domain.culturemission.repository.CultureMissionRepository;
 import com.jamkkanjeju.server.domain.home.entity.Coupon;
 import com.jamkkanjeju.server.domain.mission.dto.GetMissionHomeResponse;
-import com.jamkkanjeju.server.domain.mission.dto.GetMissionHomeResponse.RemainingReward;
+import com.jamkkanjeju.server.domain.mission.dto.GetMissionHomeResponse.Reward;
 import com.jamkkanjeju.server.domain.mission.entity.Mission;
 import com.jamkkanjeju.server.domain.mission.entity.MissionActivationStatus;
 import com.jamkkanjeju.server.domain.mission.entity.MissionRewardStatus;
@@ -21,13 +21,16 @@ import com.jamkkanjeju.server.domain.mission.repository.MissionRewardStatusRepos
 import com.jamkkanjeju.server.domain.treasurehunt.entity.ArCharacter;
 import com.jamkkanjeju.server.domain.treasurehunt.entity.TreasureMission;
 import com.jamkkanjeju.server.domain.treasurehunt.repository.TreasureMissionRepository;
+import com.jamkkanjeju.server.domain.treasurehunt.repository.TreasureMissionProgressRepository;
+import com.jamkkanjeju.server.domain.culturemission.repository.CultureMissionProgressRepository;
+import com.jamkkanjeju.server.domain.cooperativemission.repository.CooperativeMissionParticipantRepository;
 import java.util.Comparator;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 미션의 공통 정보와 현재 사용자에게 아직 지급되지 않은 보상을 조회한다. */
+/** 미션의 공통 정보와 현재 사용자의 완료 여부, 미션 보상과 항목별 수령 여부를 조회한다. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -39,6 +42,10 @@ public class MissionService {
     private final CooperativeMissionRepository cooperativeMissionRepository;
     private final TreasureMissionRepository treasureMissionRepository;
     private final MissionRewardStatusRepository missionRewardStatusRepository;
+    private final CultureMissionProgressRepository cultureMissionProgressRepository;
+    private final TreasureMissionProgressRepository treasureMissionProgressRepository;
+    private final CooperativeMissionParticipantRepository cooperativeMissionParticipantRepository;
+    private final MissionCompletionChecker missionCompletionChecker;
 
     /** 사용자·미션·활성 상태를 확인한 뒤 저장 상태를 변경하지 않고 미션 홈을 구성한다. */
     public GetMissionHomeResponse getMissionHome(Long userId, Long missionId) {
@@ -64,16 +71,26 @@ public class MissionService {
                 .findById(new MissionRewardStatusId(missionId, userId))
                 .orElse(null);
 
-        // 5. 남은 보상 구성 (이미 지급된 항목만 제외하고 나머지 설정은 유지한다)
-        ArCharacter character = rewardStatus != null && rewardStatus.isArCharacterRewardGranted()
-                ? null : settings.arCharacter();
-        Integer point = rewardStatus != null && rewardStatus.isPointRewardGranted()
-                ? null : settings.point();
-        Coupon coupon = rewardStatus != null && rewardStatus.isCouponRewardGranted()
-                ? null : settings.coupon();
+        // 5. 설정된 보상마다 수령 여부를 구성한다 (설정되지 않은 항목만 null이다)
+        Reward reward = Reward.of(settings.arCharacter(), settings.point(), settings.coupon(), rewardStatus);
 
-        RemainingReward remainingReward = RemainingReward.of(character, point, coupon);
-        return GetMissionHomeResponse.of(mission, steps, remainingReward);
+        // 6. 현재 사용자의 미션 완료 여부 (중단으로 끝낸 미션과 보상 0개로 끝난 협동 미션도 완료다)
+        return GetMissionHomeResponse.of(mission, steps, isCompleted(userId, mission), reward);
+    }
+
+    /** 미션 유형별 진행 기록으로 완료 여부를 판정한다. 판정 기준은 공통 MissionCompletionChecker를 따른다. */
+    private boolean isCompleted(Long userId, Mission mission) {
+        Long missionId = mission.getId();
+        return switch (mission.getMissionType().getType()) {
+            case CULTURE -> cultureMissionProgressRepository.findByUserIdAndCultureMissionMissionId(userId, missionId)
+                    .filter(missionCompletionChecker::isCompleted)
+                    .isPresent();
+            case TREASURE -> treasureMissionProgressRepository.findByUserIdAndTreasureMissionMissionId(userId, missionId)
+                    .filter(missionCompletionChecker::isCompleted)
+                    .isPresent();
+            case COOPERATIVE -> cooperativeMissionParticipantRepository.findAllByUserIdAndMissionId(userId, missionId).stream()
+                    .anyMatch(missionCompletionChecker::isCompleted);
+        };
     }
 
     /** 공통 미션의 유형에 해당하는 상세 한 건에서 활성 상태와 보상 설정을 가져온다. */

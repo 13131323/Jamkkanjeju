@@ -2,16 +2,12 @@
 
 import type { MapModalRewardDetail } from '@shared/api/mapModal';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { MISSION_ROUTE_BY_TYPE } from '@packages/shared';
-import { buildGuestbookWriteHref, canWriteGuestbookAt } from '@entities/guestbook';
 import { formatDistance, toRewardBadges, type MapMissionType } from '@entities/place';
 import { sendToApp } from '@shared/lib/bridge/utils';
 import { SkeletonImage } from '@shared/ui/SkeletonImage';
-import { Toast } from '@shared/ui/Toast';
 
-// 미션 시작 CTA 색상
+// 미션 홈 가기 CTA 색상
 const START_CTA_CLASS = 'bg-tertiary-800';
 
 export type MissionListItemMission = {
@@ -39,41 +35,15 @@ export type MissionListItemData = {
 
 // 미션 하나에 대한 정보 행 — FilteredMissionModalCard(여러 미션 목록)와 MissionModalCard(미션 1개 모달)가 공유한다.
 export function MissionListItem({ data, showTopBorder, onClose }: { data: MissionListItemData; showTopBorder: boolean; onClose: () => void }) {
-  const router = useRouter();
-  const { mission, locationId } = data;
+  const { mission } = data;
   const rewardBadges = mission.rewardDetail ? toRewardBadges(mission.rewardDetail) : [];
-  // isVisited는 map/contents 목록엔 없는 필드라, 모르는 경우(undefined)엔 기존처럼 isCompleted만으로 판단한다.
-  const showStartButton = data.isVisited === false || !mission.isCompleted;
-  const [toastMessage, setToastMessage] = useState<{ id: number; text: string } | null>(null);
 
-  function handleDetailClick() {
+  // 완료 여부와 상관없이 미션 홈으로 보낸다. 미션 홈이 완료 여부와 받은 보상을 보여주고,
+  // 완료한 미션이면 시작 버튼을 "미션 완료"로 비활성화한다(app/mission/intro.tsx).
+  function handleMissionHomeClick() {
     onClose();
-    router.push(`/map/${locationId}`);
-  }
-
-  function handleStartMissionClick() {
-    onClose();
-    // 미션 화면 자체가 앱에만 있어 web은 직접 라우팅할 수 없다 — 앱에 인트로 화면을 열어 달라고 알린다.
+    // 미션 화면 자체가 앱에만 있어 web은 직접 라우팅할 수 없다 — 앱에 미션 홈(인트로)을 열어 달라고 알린다.
     sendToApp({ type: 'NAVIGATE', payload: { route: toNavigateRoute(mission.missionType), missionId: mission.id } });
-  }
-
-  async function handleWriteGuestbookClick() {
-    const canWrite = await canWriteGuestbookAt(locationId);
-    if (!canWrite) {
-      setToastMessage({ id: Date.now(), text: '방문한 적 없는 장소예요. 방명록을 작성할 수 없어요' });
-      return;
-    }
-    onClose();
-    // placeAddress는 여기서 못 채운다 — map/contents·map/modals 둘 다 장소 주소 필드가 없다(장소 상세 map/locations/{id}에만 있음).
-    router.push(
-      buildGuestbookWriteHref({
-        placeId: String(locationId),
-        placeName: data.locationTitle,
-        missionId: String(mission.id),
-        missionTitle: mission.missionTitle,
-        missionType: mission.missionType === 'TREASURE' ? 'treasure' : 'coop',
-      }),
-    );
   }
 
   return (
@@ -108,35 +78,13 @@ export function MissionListItem({ data, showTopBorder, onClose }: { data: Missio
         </div>
       </div>
 
-      <div className="flex gap-2.5">
-        <button
-          type="button"
-          onClick={handleDetailClick}
-          className="border-cool-neutral-200 bg-cool-neutral-white text-label-md text-warm-neutral-900 flex h-12 flex-1 items-center justify-center rounded-full border font-medium"
-        >
-          상세보기
-        </button>
-
-        {showStartButton ? (
-          <button
-            type="button"
-            onClick={handleStartMissionClick}
-            className={`text-label-md text-cool-neutral-white flex h-12 flex-1 items-center justify-center rounded-full font-medium ${START_CTA_CLASS}`}
-          >
-            미션 시작
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={mission.hasWrittenGuestbook ? undefined : handleWriteGuestbookClick}
-            className="bg-cool-neutral-900 text-label-md text-cool-neutral-white flex h-12 flex-1 items-center justify-center rounded-full font-medium"
-          >
-            {/* TODO: 방명록 조회 플로우 연동 예정 — "방명록 보기"는 지금은 클릭해도 아무 동작 없음 */}
-            {mission.hasWrittenGuestbook ? '방명록 보기' : '방명록 작성하기'}
-          </button>
-        )}
-      </div>
-      {toastMessage && <Toast key={toastMessage.id} message={toastMessage.text} onDone={() => setToastMessage(null)} />}
+      <button
+        type="button"
+        onClick={handleMissionHomeClick}
+        className={`text-label-md text-cool-neutral-white flex h-12 w-full items-center justify-center rounded-full font-medium ${START_CTA_CLASS}`}
+      >
+        미션 홈 가기
+      </button>
     </div>
   );
 }

@@ -52,7 +52,7 @@ class SaveCooperativeMissionProgressServiceTest {
 
     @BeforeEach void setUp() {
         service = new CooperativeMissionService(users, missions, progresses, participants, roles, cards, statuses, granter,
-                imageValidator, blobStorageClient, photoVerifier, CLOCK);
+                imageValidator, blobStorageClient, photoVerifier, new com.jamkkanjeju.server.domain.map.service.TravelEstimator(), new com.jamkkanjeju.server.domain.mission.service.MissionCompletionChecker(), CLOCK, org.mockito.Mockito.mock(com.jamkkanjeju.server.domain.map.service.VisitedLocationRecorder.class));
         progress = statusProgress(71L, mission, 2);
         hostParticipant = participant(host, progress, ParticipantStatus.ACCEPTED, ParticipantRole.HOST);
         ReflectionTestUtils.setField(hostParticipant, "id", 101L);
@@ -120,10 +120,41 @@ class SaveCooperativeMissionProgressServiceTest {
         verifyNoInteractions(statuses, granter);
     }
 
-    @Test void 미인증역할은_완료와_지급을_막는다() {
-        readyCompletion(false); error(3, "COOPERATIVE_MISSION_STEP_NOT_ALLOWED");
-        assertThat(progress.getCurrentStep()).isEqualTo(2);
-        verifyNoInteractions(statuses, granter);
+    @Test void 미인증역할이_남아도_방장은_완료하며_완료인원이_없으면_보상은_0개다() {
+        readyCompletion(false); save(3);
+        assertThat(progress.getCurrentStep()).isEqualTo(3);
+        assertThat(progress.getMissionStatus()).isEqualTo(MissionProgressStatus.COMPLETED);
+        verify(granter).grant(host, mission.getMission(), mission.getArCharacter(), mission.getPoint(), mission.getCoupon(), 0);
+    }
+
+    /** 팀 보상 개수 = ⌈3 × 역할을 모두 완료한 인원 ÷ 수락된 참가자 수⌉. 완료하지 못한 참가자도 같은 개수를 받는다. */
+    @ParameterizedTest
+    @CsvSource({"6,0,0", "6,1,1", "6,2,1", "6,3,2", "6,4,2", "6,5,3", "6,6,3", "5,1,1", "5,2,2", "5,3,2", "5,4,3", "5,5,3", "2,1,2"})
+    void 완료인원_비율로_팀보상개수를_정해_전원에게_같은개수를_지급한다(int size, int completed, int expected) {
+        readyHost();
+        var team = new java.util.ArrayList<CooperativeMissionParticipant>(List.of(hostParticipant));
+        for (int index = 1; index < size; index++) {
+            var member = participant(activeUser(100L + index), progress, ParticipantStatus.ACCEPTED, ParticipantRole.MEMBER);
+            ReflectionTestUtils.setField(member, "id", 200L + index);
+            team.add(member);
+        }
+        var roleList = new java.util.ArrayList<CooperativeMissionRoleProgress>();
+        for (int index = 0; index < size; index++) roleList.add(role(team.get(index), (long) index + 1, index < completed));
+        when(participants.findAllByCooperativeMissionProgressId(71L)).thenReturn(team);
+        when(roles.findAllByParticipantCooperativeMissionProgressIdOrderByParticipantIdAscRoleCardIdAsc(71L)).thenReturn(roleList);
+        save(3);
+        for (var member : team) {
+            verify(granter).grant(member.getUser(), mission.getMission(), mission.getArCharacter(), mission.getPoint(), mission.getCoupon(), expected);
+        }
+    }
+
+    @Test void 여러역할중_하나라도_미인증이면_완료인원에_넣지않는다() {
+        readyHost();
+        when(participants.findAllByCooperativeMissionProgressId(71L)).thenReturn(List.of(hostParticipant));
+        when(roles.findAllByParticipantCooperativeMissionProgressIdOrderByParticipantIdAscRoleCardIdAsc(71L))
+                .thenReturn(List.of(role(hostParticipant, 1L, true), role(hostParticipant, 2L, false)));
+        save(3);
+        verify(granter).grant(host, mission.getMission(), mission.getArCharacter(), mission.getPoint(), mission.getCoupon(), 0);
     }
 
     @ParameterizedTest @ValueSource(booleans = {false, true})

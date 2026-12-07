@@ -55,7 +55,7 @@ class GetMyPageApiIntegrationTest extends MySqlIntegrationTestSupport {
                 .andExpect(jsonPath("$.arCharacters[3].acquiredFragmentCount").value(10))
                 .andExpect(jsonPath("$.arCharacters[3].isAcquired").value(true))
                 .andExpect(jsonPath("$.arCharacters[3].availableMissions", hasSize(0)))
-                .andExpect(jsonPath("$.arCharacters[4].availableMissions[0].missionId").value(31))
+                .andExpect(jsonPath("$.arCharacters[4].availableMissions[0].missionId").value(41))
                 .andExpect(jsonPath("$.profile.characterImgUrl").isNotEmpty())
                 .andExpect(jsonPath("$.profile.selectedArCharacter").doesNotExist())
                 .andExpect(jsonPath("$.arCharacters[0].acquiredLocation").doesNotExist())
@@ -101,7 +101,7 @@ class GetMyPageApiIntegrationTest extends MySqlIntegrationTestSupport {
         for(int i=0;i<4;i++) {
             String token=UUID.randomUUID().toString();
             String state=i==2 ? "IN_PROGRESS" : "COMPLETED";
-            jdbc.update("insert into cooperative_mission_progress(cooperative_mission_id,current_step,mission_status,team_token) values(31,?,?,?)",i==2?2:3,state,token);
+            jdbc.update("insert into cooperative_mission_progress(cooperative_mission_id,current_step,mission_status,team_token) values(41,?,?,?)",i==2?2:3,state,token);
             Long progressId=jdbc.queryForObject("select id from cooperative_mission_progress where team_token=?",Long.class,token);
             jdbc.update("insert into cooperative_mission_participant(cooperative_mission_progress_id,user_id,participant_status,participant_role,joined_at) values(?,?,?,'HOST',CURRENT_TIMESTAMP)",progressId,user.getId(),i==3?"PENDING":"ACCEPTED");
         }
@@ -109,7 +109,8 @@ class GetMyPageApiIntegrationTest extends MySqlIntegrationTestSupport {
         assertThat((Integer)JsonPath.read(json,"$.summary.completedMissionCount")).isEqualTo(2);
         assertThat((List<?>)JsonPath.read(json,"$.progressMissions")).hasSize(1);
         assertThat((Integer)JsonPath.read(json,"$.progressMissions[0].currentCount")).isEqualTo(2);
-        assertThat((List<?>)JsonPath.read(json,"$.arCharacters[4].availableMissions")).isEmpty();
+        // 완료한 협동 미션(41)은 받을 수 있는 미션에서 빠진다. 초기 데이터의 나머지 협동 미션은 남는다.
+        assertThat(JsonPath.<List<Integer>>read(json,"$.arCharacters[4].availableMissions[*].missionId")).doesNotContain(41);
     }
 
     @Test void 스웨거는_홈의진행도와_다른_응답스키마를유지한다() throws Exception {

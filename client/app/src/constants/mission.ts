@@ -27,7 +27,7 @@ const MISSION_REWARDS: MissionReward[] = [
  * 보물찾기 인트로의 남은 보상 폴백.
  *
  * 이 목록은 GET /api/v1/missions/TREASURE/{id}가 실패했을 때만 보인다(성공하면 toMissionRewards가
- * remainingReward로 덮는다). 다만 보이는 순간 틀린 말을 하면 안 된다 — 라이브 서버가 주는 보물찾기
+ * 미션 홈의 reward로 덮는다). 다만 보이는 순간 틀린 말을 하면 안 된다 — 라이브 서버가 주는 보물찾기
  * 보상은 캐릭터(예: 천지연 물방울)·+150P·3,000원 쿠폰이라 MISSION_REWARDS(문화 미션 기준의
  * 천원 쿠폰/+100P)와 다르다. 캐릭터 이름은 미션마다 달라 폴백으로 특정할 수 없어 종류만 말한다.
  */

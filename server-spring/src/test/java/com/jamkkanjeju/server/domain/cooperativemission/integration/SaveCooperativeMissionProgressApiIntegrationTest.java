@@ -58,7 +58,7 @@ class SaveCooperativeMissionProgressApiIntegrationTest extends CooperativeMissio
         error(save(host,progress.getId(),2),409,"COOPERATIVE_MISSION_STEP_NOT_ALLOWED","현재 단계에서 허용되지 않는 요청입니다.");
     }
 
-    @Test void 대기와_미배정과_미인증은_오류이며_기존행을_보존한다() throws Exception {
+    @Test void 대기와_미배정은_오류이며_기존행을_보존한다() throws Exception {
         var host=user(); var progress=team(host,mission(),ParticipantStatus.ACCEPTED,ParticipantRole.HOST,1,false);
         var pending=participant(user(),progress,ParticipantStatus.PENDING,ParticipantRole.MEMBER); em.persist(pending); clear();
         var before=snapshot(progress.getId());
@@ -68,13 +68,26 @@ class SaveCooperativeMissionProgressApiIntegrationTest extends CooperativeMissio
         before=snapshot(progress.getId());
         error(save(host,progress.getId(),2),409,"COOPERATIVE_PARTICIPANT_ROLE_REQUIRED","모든 수락된 참가자에게 역할을 배정해야 합니다.");
         assertThat(snapshot(progress.getId())).isEqualTo(before);
-        var p=em.find(CooperativeMissionProgress.class,progress.getId()); p.moveToNextStep();
-        var hostP=participantOf(p,host); var card=card();
-        em.persist(CooperativeMissionRoleProgress.builder().participant(hostP).roleCard(card).build()); clear();
-        before=snapshot(progress.getId());
-        error(save(host,progress.getId(),3),409,"COOPERATIVE_MISSION_STEP_NOT_ALLOWED","현재 단계에서 허용되지 않는 요청입니다.");
-        assertThat(snapshot(progress.getId())).isEqualTo(before);
         verifyNoInteractions(granter);
+    }
+
+    /** 3명 중 2명만 역할을 완료한 채 방장이 종료하면 ⌈3×2/3⌉=2개(캐릭터·포인트)를 완료하지 못한 팀원까지 전원 받는다. */
+    @Test void 미인증역할이_남아도_방장이_종료하면_완료인원비율로_팀전원에게_지급한다() throws Exception {
+        var host=user(); var done=user(); var undone=user(); var mission=fullRewardMission();
+        var progress=team(host,mission,ParticipantStatus.ACCEPTED,ParticipantRole.HOST,2,false);
+        var doneP=participant(done,progress,ParticipantStatus.ACCEPTED,ParticipantRole.MEMBER); em.persist(doneP);
+        var undoneP=participant(undone,progress,ParticipantStatus.ACCEPTED,ParticipantRole.MEMBER); em.persist(undoneP);
+        for (var p : List.of(participantOf(progress,host), doneP)) {
+            em.persist(CooperativeMissionRoleProgress.builder().participant(p).roleCard(card())
+                    .itemImgUrl("https://example.com/proof.jpg").progressStatus(MissionProgressStatus.COMPLETED).completedAt(JOINED_AT).build());
+        }
+        em.persist(CooperativeMissionRoleProgress.builder().participant(undoneP).roleCard(card()).build()); clear();
+        save(host,progress.getId(),3).andExpect(status().isNoContent()); clear();
+        assertThat(em.find(CooperativeMissionProgress.class,progress.getId()).getMissionStatus()).isEqualTo(MissionProgressStatus.COMPLETED);
+        for (var user : List.of(host, done, undone)) {
+            assertPaid(user,mission,3,700);
+            assertThat(jdbc.queryForObject("select count(*) from acquired_coupon where user_id=?",Long.class,user.getId())).isZero();
+        }
     }
 
     @ParameterizedTest @ValueSource(booleans={false,true})
@@ -108,8 +121,11 @@ class SaveCooperativeMissionProgressApiIntegrationTest extends CooperativeMissio
         team(retry,mission,ParticipantStatus.ACCEPTED,ParticipantRole.MEMBER,3,true);
         rewardStatus(retry,mission,7);
         var progress=team(first,mission,ParticipantStatus.ACCEPTED,ParticipantRole.HOST,2,false);
-        em.persist(participant(retry,progress,ParticipantStatus.ACCEPTED,ParticipantRole.MEMBER));
-        em.persist(participant(pending,progress,ParticipantStatus.PENDING,ParticipantRole.MEMBER)); roleProgress(progress); clear();
+        var retryP=participant(retry,progress,ParticipantStatus.ACCEPTED,ParticipantRole.MEMBER); em.persist(retryP);
+        em.persist(participant(pending,progress,ParticipantStatus.PENDING,ParticipantRole.MEMBER)); roleProgress(progress);
+        // 수락된 두 사람이 모두 역할을 완료해야 팀 보상이 3개다
+        em.persist(CooperativeMissionRoleProgress.builder().participant(retryP).roleCard(card())
+                .itemImgUrl("https://example.com/proof.jpg").progressStatus(MissionProgressStatus.COMPLETED).completedAt(JOINED_AT).build()); clear();
         var retryBefore=rewardSnapshot(retry).subList(0,4); var pendingBefore=rewardSnapshot(pending).subList(0,4);
         save(first,progress.getId(),3).andExpect(status().isNoContent()); clear();
         assertPaid(first,mission,7,700);

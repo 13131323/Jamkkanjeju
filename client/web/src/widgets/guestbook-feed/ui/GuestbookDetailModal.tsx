@@ -6,10 +6,12 @@ import type { NormalizedGuestbook } from '../model/normalizeGuestbook';
 import { formatRelativeTime } from '../model/relativeTime';
 import AudioPlayerCard from '@/widgets/guestbook-feed/ui/AudioCard';
 import { useMouseDragScroll } from '@shared/lib/interaction/useMouseDragScroll';
+import { useBackDismiss } from '@shared/lib/backNavigation';
 
 // NavMenuModal(widgets/nav-menu)과 동일한 fade-in 오버레이 패턴 — 배경 어둡게 + 중앙 팝업.
 // 카드 크기는 유지한 채, 좌우로 다음/이전 방명록이 살짝 보이는 scroll-snap 캐러셀.
 export function GuestbookDetailModal({ guestbooks, initialId, onClose }: { guestbooks: NormalizedGuestbook[]; initialId: string; onClose: () => void }) {
+  useBackDismiss(onClose);
   const [isVisible, setIsVisible] = useState(false);
   const selectedRef = useRef<HTMLDivElement>(null);
   const { scrollRef, dragHandlers } = useMouseDragScroll();

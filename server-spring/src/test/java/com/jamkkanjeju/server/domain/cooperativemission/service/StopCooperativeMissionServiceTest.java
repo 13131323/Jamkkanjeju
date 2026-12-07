@@ -44,7 +44,7 @@ class StopCooperativeMissionServiceTest {
     CooperativeMissionParticipant host;
 
     @BeforeEach void setup() {
-        service=new CooperativeMissionService(users,missions,teams,participants,roles,cards,statuses,granter,validator,storage,verifier,CLOCK);
+        service=new CooperativeMissionService(users,missions,teams,participants,roles,cards,statuses,granter,validator,storage,verifier,new com.jamkkanjeju.server.domain.map.service.TravelEstimator(), new com.jamkkanjeju.server.domain.mission.service.MissionCompletionChecker(), CLOCK, org.mockito.Mockito.mock(com.jamkkanjeju.server.domain.map.service.VisitedLocationRecorder.class));
         host=identified(15L,101L,ParticipantRole.HOST,ParticipantStatus.ACCEPTED);
     }
     @AfterEach void noUnrelatedChanges() { verifyNoInteractions(missions,roles,cards,statuses,granter,validator,storage,verifier); }

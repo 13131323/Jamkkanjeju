@@ -234,11 +234,8 @@ export * from './saveTreasureMissionProgressApiV1TreasureMissionsTreasureMission
 export * from './searchMapApiV1MapSearchGetParams';
 export * from './selectedArCharacterResponse';
 export * from './selectedArCharacterResponseCharacterColor';
+export * from './startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPostParams';
 export * from './startTreasureMissionApiV1TreasureMissionsTreasureMissionIdProgressPostParams';
-export * from './stepCountSaveRequest';
-export * from './stepCountSaveResponse';
-export * from './stepCountSaveResponseCharacterImageUrl';
-export * from './stepCountSaveResponseCharacterName';
 export * from './stopCultureMissionProgressApiV1CultureMissionsCultureMissionProgressIdProgressStopPatchParams';
 export * from './stopTreasureMissionApiV1TreasureMissionsTreasureMissionProgressIdProgressStopPatchParams';
 export * from './summaryResponse';

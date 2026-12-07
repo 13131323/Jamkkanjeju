@@ -147,6 +147,8 @@ export default function CultureMissionScreen() {
       });
 
       setGraded(result);
+      // 채점 결과는 정답·오답 모달로 알린다. 모달의 버튼이 다음 문제(또는 완료 화면)로 넘긴다
+      setModal(result.isCorrect ? 'success' : 'fail');
       void queryClient.invalidateQueries();
     } catch {
       Alert.alert('답변을 저장하지 못했어요', '네트워크와 위치 권한을 확인한 뒤 다시 시도해주세요.');
@@ -214,6 +216,7 @@ export default function CultureMissionScreen() {
     setModal(null);
   };
 
+  /** 채점 결과 모달을 닫고 다음 문제 또는 완료 화면으로 넘긴다. */
   const handleSuccessConfirm = () => {
     setModal(null);
     advance();
@@ -296,13 +299,6 @@ export default function CultureMissionScreen() {
                     className="rounded-xl border border-gray-300 bg-white p-4"
                   />
                 )}
-                {graded && (
-                  <View className="mt-4 gap-2">
-                    <Text>{graded.isCorrect ? '정답이에요!' : '아쉽지만 오답이에요'}</Text>
-                    <Text>정답: {graded.answer}</Text>
-                    {graded.explanation && <Text>{graded.explanation}</Text>}
-                  </View>
-                )}
               </View>
             </ScrollView>
 
@@ -329,9 +325,22 @@ export default function CultureMissionScreen() {
         )}
 
         {/* 닫힐 때 variant가 기본값으로 되돌아가며 내용이 깜빡이지 않도록 열려 있을 때만 마운트한다 */}
-        {modal !== null && <QuizResultModal visible variant={modal} badgeText={badgeText ?? undefined} onConfirm={modal === 'success' ? handleSuccessConfirm : handleRetry} />}
+        {modal === 'hint' && <QuizResultModal visible variant="hint" badgeText={badgeText ?? undefined} onConfirm={handleRetry} />}
+        {/* 채점 결과 모달. 오답이면 정답을 배지로 보여 주고, 해설이 있으면 본문으로 보여 준다.
+            서버는 한 문제를 한 번만 채점하고 다음 문제로 넘기므로 오답이어도 다시 풀지 않고 넘어간다 */}
+        {(modal === 'success' || modal === 'fail') && graded && (
+          <QuizResultModal
+            visible
+            variant={modal}
+            badgeText={modal === 'fail' ? `정답: ${graded.answer}` : undefined}
+            description={graded.explanation ?? undefined}
+            confirmText={graded.missionProgressStatus === 'COMPLETED' ? '결과 보기' : '다음 문제'}
+            onConfirm={handleSuccessConfirm}
+          />
+        )}
 
         <MissionCancelModal
+          abandonEndsMission
           visible={cancelGuard.visible && !busy && !isStarting}
           // "잠깐 쉴게요" — 서버가 문제마다 진행도를 이미 저장해 두므로 그대로 나가면 이어서 할 수 있다
           onPause={() => {

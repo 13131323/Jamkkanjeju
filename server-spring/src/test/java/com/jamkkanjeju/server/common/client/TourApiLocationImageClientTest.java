@@ -51,6 +51,16 @@ class TourApiLocationImageClientTest {
         server.verify();
     }
 
+    @Test void rowWithBlankOrInvalidContentIdIsSkippedAndOthersAreKept() {
+        String blank = "{\"contentid\":\"\",\"lDongRegnCd\":\"50\",\"lclsSystm1\":\"VE\",\"firstimage\":\"\"}";
+        String text = "{\"contentid\":\"abc\",\"lDongRegnCd\":\"50\",\"lclsSystm1\":\"VE\",\"firstimage\":\"\"}";
+        respond(body(4, 1, 4, item(1, "FD", "50", "https://example.com/photo.jpg") + "," + blank + "," + text + ","
+                + item(2, "VE", "50", "https://example.com/view.jpg")));
+        var result = client.getJejuImages(() -> {});
+        assertThat(result).extracting(TourApiLocationImageClient.LocationImage::contentId).containsExactly(1L, 2L);
+        server.verify();
+    }
+
     @Test void duplicateContentIdsFailEntireCollection() {
         respond(body(2, 1, 2, item(1, "FD", "50", "") + "," + item(1, "FD", "50", "")));
         assertThatThrownBy(() -> client.getJejuImages(() -> {})).isInstanceOf(IllegalStateException.class);

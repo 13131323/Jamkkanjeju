@@ -1,6 +1,7 @@
 package com.jamkkanjeju.server.domain.map.repository;
 
 import com.jamkkanjeju.server.domain.map.entity.VisitedLocation;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.EntityGraph;
@@ -42,8 +43,18 @@ public interface VisitedLocationRepository extends JpaRepository<VisitedLocation
      * 방문 기록이나 연관 사용자·장소 엔티티는 로딩하지 않는다.
      * 사용: 지도 모달 조회({@code GET /api/v2/map/modals})의 장소 응답에서 {@code isVisited}를 구성한다.
      * 미션 완료나 방명록 작성 여부와 별개로 실제 방문 기록의 존재만 확인한다.
+     * 보물찾기 시작({@code POST /api/v2/treasure-missions/{missionId}/progress})과 협동 미션 시작·참여 요청에서
+     * 미션 장소 방문 판정을 통과한 뒤 방문 기록이 없을 때만 새로 만들기 위해서도 쓴다({@code VisitedLocationRecorder}).
      */
     boolean existsByUserIdAndLocationId(Long userId, Long locationId);
+
+    /**
+     * 결과: 사용자와 일치하고 장소 ID가 {@code locationIds}에 포함되는 방문 기록 목록이다.
+     * 사용자·장소 조합이 유일하므로 장소당 최대 한 건이며, 연관 엔티티는 로딩하지 않고 없으면 빈 목록이다.
+     * 사용: 방문 장소 판정({@code POST /api/v2/users/me/visited-locations})에서 반경 안 장소의 기존 방문 기록을 묶어 조회한다.
+     * 서비스는 기록이 있는 장소의 마지막 방문 시각만 갱신하고 없는 장소는 새 기록을 만든다.
+     */
+    List<VisitedLocation> findAllByUserIdAndLocationIdIn(Long userId, Collection<Long> locationIds);
 
     /**
      * 결과: 현재 사용자와 연결되고 실제 장소가 존재하는 고유 방문 장소 수이며 없으면 0이다.

@@ -11,8 +11,8 @@ describe('홈 "진행중인 미션" 카드에 띄울 항목', () => {
     expect(selectVisibleProgressMissions([mission('CULTURE', 1, 3), mission('CULTURE', 3, 3)])).toEqual([mission('CULTURE', 1, 3), mission('CULTURE', 3, 3)]);
   });
 
-  it('협동 미션의 4단계는 완료 화면이라 카드에서 뺀다 — 같은 4/4라도 문화 미션과 뜻이 다르다', () => {
-    expect(selectVisibleProgressMissions([mission('COOPERATIVE', 3, 4), mission('COOPERATIVE', 4, 4)])).toEqual([mission('COOPERATIVE', 3, 4)]);
+  it('협동 미션의 3단계는 완료 화면이라 카드에서 뺀다 — 문화 미션의 마지막 문제와 뜻이 다르다', () => {
+    expect(selectVisibleProgressMissions([mission('COOPERATIVE', 2, 4), mission('COOPERATIVE', 3, 4)])).toEqual([mission('COOPERATIVE', 2, 4)]);
   });
 
   it('마지막 단계를 넘어선 값은 이미 끝난 미션이다 — "4/3" 같은 배지가 찍히지 않는다', () => {

@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import com.jamkkanjeju.server.domain.auth.entity.User;
 import com.jamkkanjeju.server.domain.auth.jwt.JwtTokenProvider;
 import com.jamkkanjeju.server.domain.cooperativemission.entity.*;
+import com.jamkkanjeju.server.domain.map.entity.Location;
 import com.jamkkanjeju.server.domain.mission.entity.*;
 import com.jamkkanjeju.server.support.MySqlIntegrationTestSupport;
 import com.jayway.jsonpath.JsonPath;
@@ -16,6 +17,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -41,6 +43,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 public abstract class CooperativeMissionIntegrationTestSupport extends MySqlIntegrationTestSupport {
     protected static final String URL = "/api/v2/cooperative-missions/{missionId}/progress";
     protected static final String JOIN_URL = "/api/v2/cooperative-missions/join-requests";
+    /** 테스트 미션 장소의 좌표. 시작·참여 요청의 기본 위치이며 장소 인증 반경(100m) 안이다. */
+    protected static final double PLACE_LATITUDE = 33.4996;
+    protected static final double PLACE_LONGITUDE = 126.5312;
+    private static final AtomicLong PLACE_CONTENT = new AtomicLong(9_700_000_000L);
     @Autowired protected MockMvc mvc;
     @Autowired protected EntityManager em;
     @Autowired protected JdbcTemplate jdbc;
@@ -49,6 +55,7 @@ public abstract class CooperativeMissionIntegrationTestSupport extends MySqlInte
     private final List<Long> userIds = new ArrayList<>();
     private final List<Long> missionIds = new ArrayList<>();
     private final List<Long> cardIds = new ArrayList<>();
+    private final List<Long> locationIds = new ArrayList<>();
 
     /** 매 실행마다 유일한 테스트 사용자만 저장한다. */
     protected User user() {
@@ -69,9 +76,18 @@ public abstract class CooperativeMissionIntegrationTestSupport extends MySqlInte
         return mission;
     }
 
-    /** 장소 없는 활성 협동 미션을 저장한다. */
+    /** 기본 요청 좌표를 중심으로 하는 인증 반경 100m 장소를 저장한다. */
+    protected Location place() {
+        var location = Location.builder().contentId(PLACE_CONTENT.incrementAndGet()).title("협동 장소").address("주소")
+                .category("문화관광").radius(100).latitude(PLACE_LATITUDE).longitude(PLACE_LONGITUDE).build();
+        em.persist(location);
+        locationIds.add(location.getId());
+        return location;
+    }
+
+    /** 기본 요청 좌표의 장소가 연결된 활성 협동 미션을 저장한다. */
     protected CooperativeMission mission() {
-        var mission = CooperativeMission.builder().mission(commonMission(MissionTypeCode.COOPERATIVE))
+        var mission = CooperativeMission.builder().mission(commonMission(MissionTypeCode.COOPERATIVE)).location(place())
                 .status(MissionActivationStatus.ACTIVE).point(100).build();
         em.persist(mission);
         em.flush();
@@ -116,18 +132,39 @@ public abstract class CooperativeMissionIntegrationTestSupport extends MySqlInte
         return card;
     }
 
-    /** JWT를 포함한 실제 HTTP 요청을 보낸다. */
+    /** JWT와 미션 장소 안의 기본 좌표를 포함한 실제 HTTP 요청을 보낸다. */
     protected ResultActions start(User user, Object missionId) throws Exception {
-        return mvc.perform(post(URL, missionId)
-                .header("Authorization", "Bearer " + tokens.createAccessToken(user).value()));
+        return start(user, missionId, PLACE_LATITUDE, PLACE_LONGITUDE);
     }
 
-    /** JWT와 팀 토큰을 포함한 URL 참여 요청을 보낸다. */
+    /** JWT와 지정 좌표를 포함한 실제 HTTP 요청을 보낸다. */
+    protected ResultActions start(User user, Object missionId, double latitude, double longitude) throws Exception {
+        return mvc.perform(post(URL, missionId)
+                .header("Authorization", "Bearer " + tokens.createAccessToken(user).value())
+                .param("latitude", String.valueOf(latitude)).param("longitude", String.valueOf(longitude)));
+    }
+
+    /** JWT·팀 토큰과 미션 장소 안의 기본 좌표를 포함한 URL 참여 요청을 보낸다. */
     protected ResultActions join(User user, String teamToken) throws Exception {
+        return join(user, teamToken, PLACE_LATITUDE, PLACE_LONGITUDE);
+    }
+
+    /** JWT·팀 토큰과 지정 좌표를 포함한 URL 참여 요청을 보낸다. */
+    protected ResultActions join(User user, String teamToken, double latitude, double longitude) throws Exception {
         return mvc.perform(post(JOIN_URL)
                 .header("Authorization", "Bearer " + tokens.createAccessToken(user).value())
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"teamToken\":\"" + teamToken + "\"}"));
+                .content(joinBody(teamToken, latitude, longitude)));
+    }
+
+    /** 팀 토큰과 미션 장소 안의 기본 좌표로 참여 요청 본문을 만든다. */
+    protected static String joinBody(String teamToken) {
+        return joinBody(teamToken, PLACE_LATITUDE, PLACE_LONGITUDE);
+    }
+
+    /** 팀 토큰과 지정 좌표로 참여 요청 본문을 만든다. */
+    protected static String joinBody(String teamToken, double latitude, double longitude) {
+        return "{\"teamToken\":\"" + teamToken + "\",\"latitude\":" + latitude + ",\"longitude\":" + longitude + "}";
     }
 
     /** 응답 객체를 필드 수까지 비교 가능한 Map으로 읽는다. */
@@ -176,6 +213,7 @@ public abstract class CooperativeMissionIntegrationTestSupport extends MySqlInte
                 jdbc.update("delete from mission where id=?", id);
             }
             for (Long id : cardIds) jdbc.update("delete from cooperative_role_card where id=?", id);
+            for (Long id : locationIds) jdbc.update("delete from location where id=?", id);
             for (Long id : userIds) jdbc.update("delete from user where id=?", id);
         });
     }

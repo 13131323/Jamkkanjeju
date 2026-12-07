@@ -86,17 +86,15 @@ export interface MissionRewardImages {
 }
 
 /**
- * 남은 보상만 배지로 만든다.
+ * 미션에 설정된 보상을 모두 배지로 만든다. 받은 보상은 `isReceived`로 표시해 레이아웃이 "획득" 도장을 찍는다.
  *
- * 서버 계약이 remainingReward를 "아직 한 번도 지급되지 않은 미션 보상"으로 정의하고
- * 지급된 항목을 null로 준다(openapi RemainingRewardResponse). 그래서 null을 걸러내는 건
- * 의도된 동작이고, 보상을 다 받은 미션에 다시 들어오면 빈 배열이 된다 —
- * 그 빈 상태는 레이아웃이 "모두 받았어요" 문구로 처리한다(MissionIntroLayout).
+ * 서버는 미션에 설정되지 않은 항목만 null로 준다 — 받은 보상도 사라지지 않는다.
+ * 그래서 빈 배열은 "보상이 없는 미션"일 때뿐이고, 그 빈 상태는 레이아웃이 문구로 처리한다(MissionIntroLayout).
  */
-export function toMissionRewards(remainingReward: GeneratedApi.RemainingRewardResponse, images: MissionRewardImages): MissionReward[] {
+export function toMissionRewards(reward: GeneratedApi.FullRewardDetailResponse, images: MissionRewardImages): MissionReward[] {
   const rewards: MissionReward[] = [];
 
-  const { arCharacter, point, coupon } = remainingReward;
+  const { arCharacter, point, coupon } = reward;
 
   if (arCharacter) {
     // 캐릭터 그림은 서버가 준 URL을 그대로 띄운다. 다만 현재 서버가 주는 호스트
@@ -106,16 +104,16 @@ export function toMissionRewards(remainingReward: GeneratedApi.RemainingRewardRe
     //
     // cache: 'force-cache'(iOS)는 서버 cache-control 헤더와 무관하게 한 번 받은 그림을 그대로
     // 재사용한다 — 헤더가 no-cache면 리렌더마다 다시 받아 깜빡이므로 우선순위를 명시한다.
-    rewards.push({ image: { uri: arCharacter.imageUrl, cache: 'force-cache' }, fallbackImage: images.arCharacter, label: arCharacter.name });
+    rewards.push({ image: { uri: arCharacter.imageUrl, cache: 'force-cache' }, fallbackImage: images.arCharacter, label: arCharacter.name, isReceived: arCharacter.isReceived });
   }
-  // 0P도 서버가 내려주면 남은 보상이다 — null(지급 완료)과 구분해야 하므로 falsy 검사를 쓰지 않는다.
-  if (point !== null && point !== undefined) {
-    rewards.push({ image: images.point, label: `+${point}P` });
+  if (point) {
+    rewards.push({ image: images.point, label: `+${point.amount}P`, isReceived: point.isReceived });
   }
   if (coupon) {
     rewards.push({
       image: images.coupon,
       label: `${coupon.couponPrice.toLocaleString('ko-KR')}원 쿠폰`,
+      isReceived: coupon.isReceived,
     });
   }
 

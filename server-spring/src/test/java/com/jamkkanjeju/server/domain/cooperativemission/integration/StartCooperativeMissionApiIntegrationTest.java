@@ -91,7 +91,7 @@ class StartCooperativeMissionApiIntegrationTest extends CooperativeMissionIntegr
     }
 
     @Test
-    void 완료이력과_보상은_그대로_두고_새팀을_생성한다() throws Exception {
+    void 완료이력이_있으면_409이고_기존팀과_보상을_유지한다() throws Exception {
         var user = user();
         var mission = mission();
         var old = team(user, mission, ParticipantStatus.ACCEPTED, ParticipantRole.HOST, true);
@@ -102,13 +102,15 @@ class StartCooperativeMissionApiIntegrationTest extends CooperativeMissionIntegr
         clear();
         var before = snapshot(old.getId());
         var rewardsBefore = rewardSnapshot(user);
-        var response = body(start(user, mission.getMissionId()).andExpect(status().isCreated()));
-        assertThat(((Number) response.get("cooperativeMissionProgressId")).longValue()).isNotEqualTo(old.getId());
-        assertThat(response.get("teamToken")).isInstanceOf(String.class).asString().matches("[A-Za-z0-9_-]{43}");
+        // 장소 반경 밖이어도 완료 오류를 먼저 반환한다
+        for (double latitude : new double[]{PLACE_LATITUDE, PLACE_LATITUDE + 0.001}) {
+            error(start(user, mission.getMissionId(), latitude, PLACE_LONGITUDE), 409,
+                    "COOPERATIVE_MISSION_ALREADY_COMPLETED", "이미 완료한 협동 미션에는 다시 참여할 수 없습니다.");
+        }
         clear();
         assertThat(snapshot(old.getId())).isEqualTo(before);
         assertThat(rewardSnapshot(user)).isEqualTo(rewardsBefore);
-        assertThat(teamCount(mission.getMissionId())).isEqualTo(2);
+        assertThat(teamCount(mission.getMissionId())).isEqualTo(1);
     }
 
     @ParameterizedTest
@@ -181,6 +183,52 @@ class StartCooperativeMissionApiIntegrationTest extends CooperativeMissionIntegr
         if (old != null) assertThat(snapshot(old.getId())).isEqualTo(before);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void 장소반경밖은_신규와_이어하기_모두403이며_기록을_유지한다(boolean resume) throws Exception {
+        var user = user();
+        var mission = mission();
+        var old = resume ? team(user, mission, ParticipantStatus.ACCEPTED, ParticipantRole.HOST, false) : null;
+        clear();
+        var before = old == null ? List.of() : snapshot(old.getId());
+        long rows = teamCount(mission.getMissionId());
+        // 장소(반경 100m)에서 북쪽으로 약 111m 떨어진 위치
+        error(start(user, mission.getMissionId(), PLACE_LATITUDE + 0.001, PLACE_LONGITUDE), 403,
+                "COOPERATIVE_LOCATION_NOT_VISITED", "장소에 방문해야 협동 미션을 시작할 수 있습니다.");
+        clear();
+        assertThat(teamCount(mission.getMissionId())).isEqualTo(rows);
+        if (old != null) assertThat(snapshot(old.getId())).isEqualTo(before);
+        assertThat(visitedRows(user.getId(), mission.getLocation().getId())).isZero();
+    }
+
+    @Test
+    void 시작하면_미션장소_방문기록을_한번만_만든다() throws Exception {
+        var user = user();
+        var mission = mission();
+        clear();
+        start(user, mission.getMissionId()).andExpect(status().isCreated());
+        start(user, mission.getMissionId()).andExpect(status().isOk());
+        clear();
+        assertThat(visitedRows(user.getId(), mission.getLocation().getId())).isOne();
+    }
+
+    /** 사용자·장소 조합의 방문 기록 행 수를 센다. */
+    private long visitedRows(Long userId, Long locationId) {
+        return jdbc.queryForObject("select count(*) from visited_location where user_id=? and location_id=?",
+                Long.class, userId, locationId);
+    }
+
+    @Test
+    void 장소가_없는_미션은_404이고_팀을_만들지_않는다() throws Exception {
+        var user = user();
+        var mission = CooperativeMission.builder().mission(commonMission(MissionTypeCode.COOPERATIVE))
+                .status(MissionActivationStatus.ACTIVE).point(100).build();
+        em.persist(mission);
+        clear();
+        error(start(user, mission.getMissionId()), 404, "COOPERATIVE_MISSION_INACTIVE", "비활성화된 협동 미션입니다.");
+        assertThat(teamCount(mission.getMissionId())).isZero();
+    }
+
     @Test
     void Swagger는_인증필요_POST와_ID_팀토큰_응답만_노출한다() throws Exception {
         String json = mvc.perform(get("/v3/api-docs")).andExpect(status().isOk())
@@ -199,7 +247,8 @@ class StartCooperativeMissionApiIntegrationTest extends CooperativeMissionIntegr
         var data = transactions.execute(tx -> {
             var user = user();
             var mission = mission();
-            var old = team(user, mission, ParticipantStatus.ACCEPTED, ParticipantRole.HOST, true);
+            // 완료된 팀이지만 수락되지 않은 기록이라 완료로 보지 않으므로 새 팀 생성 경로를 탄다
+            var old = team(user, mission, ParticipantStatus.PENDING, ParticipantRole.MEMBER, true);
             roleProgress(old);
             var reward = MissionRewardStatus.builder().user(user).mission(mission.getMission()).build();
             reward.grantPointReward();

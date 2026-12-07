@@ -26,6 +26,11 @@ export interface MissionCancelModalProps {
   onAbandon: () => void;
   /** 스크림 탭·하드웨어 백 — 모달만 닫고 미션을 계속한다 */
   onClose: () => void;
+  /**
+   * "포기 할래요"가 미션을 완료로 끝내는지. 문화·보물찾기의 포기는 서버에서 완료 처리되어
+   * 같은 미션을 다시 시작할 수 없으므로 그 사실을 안내한다. 협동 미션의 포기는 팀에서 나가는 것이라 해당하지 않는다.
+   */
+  abandonEndsMission?: boolean;
 }
 
 /**
@@ -38,7 +43,14 @@ export interface MissionCancelModalProps {
  * (퀴즈 답안 / 보물 획득 목록 / 협동 진행도) 선택 결과만 알리고 전송은 각 화면이 한다.
  * 전송 로직을 여기 넣으면 모달이 미션 종류를 알아야 하고, 미션이 늘 때마다 모달이 커진다.
  */
-export function MissionCancelModal({ visible, onPause, onAbandon, onClose, allowAbandon = true }: MissionCancelModalProps) {
+/** 선택지에 따른 안내 문구. 포기가 미션을 끝내면 다시 할 수 없다는 사실을 알린다 */
+function cancelSubtitle(allowAbandon: boolean, abandonEndsMission: boolean): string {
+  if (!allowAbandon) return '진행 내용은 저장돼요.\n미션 수행 중에는 팀에서 나갈 수 없어요.';
+  if (abandonEndsMission) return '쉬면 진행 내용이 저장되지만,\n포기하면 미션이 종료되어 다시 할 수 없어요.';
+  return '쉬면 진행 내용이 저장되지만,\n포기하면 지금까지의 기록이 사라져요.';
+}
+
+export function MissionCancelModal({ visible, onPause, onAbandon, onClose, allowAbandon = true, abandonEndsMission = false }: MissionCancelModalProps) {
   return (
     <Modal visible={visible} transparent animationType="fade" statusBarTranslucent onRequestClose={onClose}>
       {/* 스크림 탭이 "계속하기"다 — 닫기 버튼은 두지 않는다(사용자 지시). 하드웨어 백도 같은 경로다 */}
@@ -50,7 +62,7 @@ export function MissionCancelModal({ visible, onPause, onAbandon, onClose, allow
           </View>
 
           <Text style={styles.title}>미션을 그만하시겠습니까?</Text>
-          <Text style={styles.subtitle}>{allowAbandon ? '쉬면 진행 내용이 저장되지만,\n포기하면 지금까지의 기록이 사라져요.' : '진행 내용은 저장돼요.\n미션 수행 중에는 팀에서 나갈 수 없어요.'}</Text>
+          <Text style={styles.subtitle}>{cancelSubtitle(allowAbandon, abandonEndsMission)}</Text>
 
           {/* 디자인이 두 버튼의 폭을 내용에 맞춰 121 / 135로 다르게 잡았다.
               Button은 폭을 받지 않으므로 감싼 View가 폭을 정하고 Button이 그 안을 채운다.

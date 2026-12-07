@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { sendToApp } from '@shared/lib/bridge/utils';
 import { isWithdrawPhraseComplete, WITHDRAW_CONFIRM_PHRASE } from '../model/withdrawPhrase';
+import { useBackDismiss } from '@shared/lib/backNavigation';
 
 /**
  * 회원탈퇴 확인 모달.
@@ -16,6 +17,7 @@ import { isWithdrawPhraseComplete, WITHDRAW_CONFIRM_PHRASE } from '../model/with
  * (JudgeCodeModal과 같은 형태의 확인 모달이지만, 이건 코드가 아니라 문구 대조다).
  */
 export function WithdrawConfirmModal({ onClose }: { onClose: () => void }) {
+  useBackDismiss(onClose);
   const [input, setInput] = useState('');
   const [isVisible, setIsVisible] = useState(false);
 

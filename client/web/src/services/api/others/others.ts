@@ -16,9 +16,7 @@ import type {
 
 import type {
   ErrorResponse,
-  GpsSaveRequest,
-  StepCountSaveRequest,
-  StepCountSaveResponse
+  GpsSaveRequest
 } from '../../../../../packages/shared/src/api/generated';
 
 import { orvalClient } from '../../../shared/api/axios/instance';
@@ -29,70 +27,6 @@ type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
 
 /**
- * PUT /api/v1/users/me/step-counts - 걸음 수 저장.
- * @summary 걸음 수 저장
- */
-export const saveStepCountApiV1UsersMeStepCountsPut = (
-    stepCountSaveRequest: StepCountSaveRequest,
- options?: SecondParameter<typeof orvalClient>,) => {
-      
-      
-      return orvalClient<StepCountSaveResponse>(
-      {url: `/api/v1/users/me/step-counts`, method: 'PUT',
-      headers: {'Content-Type': 'application/json', },
-      data: stepCountSaveRequest
-    },
-      options);
-    }
-  
-
-
-export const getSaveStepCountApiV1UsersMeStepCountsPutMutationOptions = <TError = ErrorResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveStepCountApiV1UsersMeStepCountsPut>>, TError,{data: StepCountSaveRequest}, TContext>, request?: SecondParameter<typeof orvalClient>}
-): UseMutationOptions<Awaited<ReturnType<typeof saveStepCountApiV1UsersMeStepCountsPut>>, TError,{data: StepCountSaveRequest}, TContext> => {
-
-const mutationKey = ['saveStepCountApiV1UsersMeStepCountsPut'];
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-      
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof saveStepCountApiV1UsersMeStepCountsPut>>, {data: StepCountSaveRequest}> = (props) => {
-          const {data} = props ?? {};
-
-          return  saveStepCountApiV1UsersMeStepCountsPut(data,requestOptions)
-        }
-
-        
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type SaveStepCountApiV1UsersMeStepCountsPutMutationResult = NonNullable<Awaited<ReturnType<typeof saveStepCountApiV1UsersMeStepCountsPut>>>
-    export type SaveStepCountApiV1UsersMeStepCountsPutMutationBody = StepCountSaveRequest
-    export type SaveStepCountApiV1UsersMeStepCountsPutMutationError = ErrorResponse
-
-    /**
- * @summary 걸음 수 저장
- */
-export const useSaveStepCountApiV1UsersMeStepCountsPut = <TError = ErrorResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof saveStepCountApiV1UsersMeStepCountsPut>>, TError,{data: StepCountSaveRequest}, TContext>, request?: SecondParameter<typeof orvalClient>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof saveStepCountApiV1UsersMeStepCountsPut>>,
-        TError,
-        {data: StepCountSaveRequest},
-        TContext
-      > => {
-
-      const mutationOptions = getSaveStepCountApiV1UsersMeStepCountsPutMutationOptions(options);
-
-      return useMutation(mutationOptions, queryClient);
-    }
-    /**
  * POST /api/v1/users/me/gps - GPS 및 방문 장소 저장.
  * @summary GPS 및 방문 장소 저장
  */

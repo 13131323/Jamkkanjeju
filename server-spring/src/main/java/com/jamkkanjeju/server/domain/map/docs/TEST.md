@@ -474,6 +474,7 @@
 - 홈 적재기·GPS 우선순위·전체 삭제·세대 교체·전역 만료 메타데이터를 제거하고 ApplicationReadyEvent를 사용하는 지도 기동 적재기로 교체했다.
 - MGET으로 없는 키만 판별하고 SET NX로 다른 조회가 먼저 저장한 값도 유지한다. 유효한 NO_IMAGE도 miss로 간주하지 않는다.
 - 목록에 URL이 없는 대상은 기존 5개 묶음 대기열로 확인하여 정상 사진 없음과 호출 오류를 계속 구분한다. 실패 결과는 캐싱하지 않는다.
+- 2026-12-06 실제 TourAPI 제주 목록 2페이지에 contentid가 빈 행(제주베니스랜드)이 섞여 와 `Long.parseLong("")`의 NumberFormatException으로 기동 적재 전체가 실패하는 것을 확인했다. contentid가 비었거나 양의 정수가 아닌 행만 건너뛰고 건수를 경고로 남기도록 바꾸고, `TourApiLocationImageClientTest`에 빈 값·문자 ID 행을 건너뛰고 나머지를 유지하는 검증을 추가했다. 중복 ID·다른 지역·건수 불일치는 계속 전체 실패다. 변경 후 `TourApiLocationImageClientTest` 8개 포함 공통 클라이언트·지도 테스트 305개 통과.
 - HTTP 통합 테스트의 Mock 대상을 새 기동 적재기로 변경해 향후 실행 시 실제 외부 API·개발 Redis에 접근하지 않도록 했다. 이번에는 HTTP 통합 테스트를 실행하지 않았다.
 - 단위 테스트는 실제 TourAPI·개발 DB에 접근하지 않았다.
 

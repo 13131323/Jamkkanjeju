@@ -46,29 +46,29 @@ describe('toMissionSteps', () => {
 });
 
 describe('toMissionRewards', () => {
-  it('세 보상을 캐릭터·포인트·쿠폰 순으로 만든다', () => {
+  it('세 보상을 캐릭터·포인트·쿠폰 순으로 만들고 수령 여부를 그대로 넘긴다', () => {
     const rewards = toMissionRewards(
       {
-        arCharacter: { id: 1, name: '돌담이', imageUrl: 'https://example.com/a.png' },
-        point: 100,
-        coupon: { couponLocation: '종화네 막국수', couponPrice: 1000 },
+        arCharacter: { id: 1, name: '돌담이', imageUrl: 'https://example.com/a.png', isReceived: true },
+        point: { amount: 100, isReceived: true },
+        coupon: { couponLocation: '종화네 막국수', couponPrice: 1000, isReceived: false },
       },
       IMAGES,
     );
 
     expect(rewards).toEqual([
-      { image: { uri: 'https://example.com/a.png', cache: 'force-cache' }, fallbackImage: IMAGES.arCharacter, label: '돌담이' },
-      { image: IMAGES.point, label: '+100P' },
-      { image: IMAGES.coupon, label: '1,000원 쿠폰' },
+      { image: { uri: 'https://example.com/a.png', cache: 'force-cache' }, fallbackImage: IMAGES.arCharacter, label: '돌담이', isReceived: true },
+      { image: IMAGES.point, label: '+100P', isReceived: true },
+      { image: IMAGES.coupon, label: '1,000원 쿠폰', isReceived: false },
     ]);
   });
 
   it('캐릭터 배지에만 번들 폴백을 달아준다 — 원격 URL이 죽어도 원이 비지 않아야 한다', () => {
     const rewards = toMissionRewards(
       {
-        arCharacter: { id: 1, name: '자청비 모티브 탐험가', imageUrl: 'https://cdn.jamkkan-jeju.dev/ar/jacheongbi-explorer.png' },
-        point: 100,
-        coupon: { couponLocation: '제주 기념품숍', couponPrice: 1000 },
+        arCharacter: { id: 1, name: '자청비 모티브 탐험가', imageUrl: 'https://cdn.jamkkan-jeju.dev/ar/jacheongbi-explorer.png', isReceived: false },
+        point: { amount: 100, isReceived: false },
+        coupon: { couponLocation: '제주 기념품숍', couponPrice: 1000, isReceived: false },
       },
       IMAGES,
     );
@@ -81,13 +81,13 @@ describe('toMissionRewards', () => {
     expect(rewards[2].fallbackImage).toBeUndefined();
   });
 
-  it('이미 지급된(null) 보상은 뺀다', () => {
-    const rewards = toMissionRewards({ arCharacter: null, point: 100, coupon: null }, IMAGES);
+  it('받은 보상도 빼지 않는다 — 미션에 설정되지 않은(null) 보상만 뺀다', () => {
+    const rewards = toMissionRewards({ arCharacter: null, point: { amount: 100, isReceived: true }, coupon: null }, IMAGES);
 
-    expect(rewards).toEqual([{ image: IMAGES.point, label: '+100P' }]);
+    expect(rewards).toEqual([{ image: IMAGES.point, label: '+100P', isReceived: true }]);
   });
 
-  it('보상이 전부 지급됐으면 빈 배열이다', () => {
+  it('보상이 설정되지 않은 미션은 빈 배열이다', () => {
     expect(toMissionRewards({ arCharacter: null, point: null, coupon: null }, IMAGES)).toEqual([]);
   });
 
@@ -96,15 +96,15 @@ describe('toMissionRewards', () => {
   });
 
   it('쿠폰 금액에 천 단위 구분을 넣는다', () => {
-    const rewards = toMissionRewards({ coupon: { couponLocation: '카페', couponPrice: 10000 } }, IMAGES);
+    const rewards = toMissionRewards({ coupon: { couponLocation: '카페', couponPrice: 10000, isReceived: false } }, IMAGES);
 
     expect(rewards[0].label).toBe('10,000원 쿠폰');
   });
 
-  it('포인트 0은 지급 완료(null)와 달리 그대로 보여준다', () => {
-    const rewards = toMissionRewards({ point: 0 }, IMAGES);
+  it('포인트 0도 설정된 보상이라 그대로 보여준다', () => {
+    const rewards = toMissionRewards({ point: { amount: 0, isReceived: false } }, IMAGES);
 
-    expect(rewards).toEqual([{ image: IMAGES.point, label: '+0P' }]);
+    expect(rewards).toEqual([{ image: IMAGES.point, label: '+0P', isReceived: false }]);
   });
 });
 

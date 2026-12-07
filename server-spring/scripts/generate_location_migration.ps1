@@ -1,13 +1,14 @@
 #requires -Version 7.0
 <#
-제주 TourAPI 장소를 현재 Spring 프로젝트의 로컬 Docker MySQL에 적재한다.
-제주 법정동 코드와 도메인 분류 규칙으로 수집·검증하고 기존 contentId는 제외한다.
-Spring 서버·Maven·Python 없이 PowerShell 7과 Docker Compose만 사용한다.
+제주 TourAPI 장소를 수집해 LOCATION 초기 데이터 마이그레이션(V2__insert_location.sql)을 생성한다.
+문화관광·체험관광·레저스포츠는 전부, 음식은 무작위 30개만 포함한다.
+Spring 서버·Maven·Python·DB 없이 PowerShell 7만 사용한다.
 #>
 [CmdletBinding()]
 param(
     [switch]$DryRun,
-    [switch]$Help
+    [switch]$Help,
+    [int]$Seed
 )
 
 Set-StrictMode -Version Latest
@@ -21,9 +22,14 @@ $LocationCategories = [ordered]@{
     VE = '문화관광'
     LS = '레저스포츠'
 }
+# 마이그레이션에 전부 포함하는 분류와 무작위로 일부만 포함하는 음식 분류
+$IncludedCategories = @('문화관광', '체험관광', '레저스포츠')
+$RestaurantCategory = '음식'
+$RestaurantCount = 30
 $LocationRadiusMeter = 100
 $RowsPerPage = 1000
 $SqlBatchSize = 200
+$MigrationFileName = 'V2__insert_location.sql'
 $InvariantCulture = [Globalization.CultureInfo]::InvariantCulture
 
 # .env는 UTF-8로 읽고, 동일 이름의 프로세스 환경변수를 우선한다. 값은 로그에 출력하지 않는다.
@@ -204,7 +210,7 @@ function Get-TourApiLocations {
                 $row = ConvertTo-LocationRow $item $LocationCategories[$code]
                 $byContentId[$row.ContentId] = $row
             }
-            Write-Host "TourAPI page=$pageNo, 조회=$fetched/$totalCount, 저장 대상=$($byContentId.Count)"
+            Write-Host "TourAPI page=$pageNo, 조회=$fetched/$totalCount, 도메인 대상=$($byContentId.Count)"
             if ($pageItems.Count -eq 0) { break }
             $pageNo++
         } while ($fetched -lt $totalCount)
@@ -214,23 +220,38 @@ function Get-TourApiLocations {
     return $byContentId.Values | Sort-Object ContentId
 }
 
-# 문자열은 UTF-8 hex 리터럴로 전달해 따옴표·역슬래시·SQL 모드와 무관하게 원문을 저장한다.
-function ConvertTo-SqlText {
-    param([string]$Value)
-    $hex = [Convert]::ToHexString([Text.Encoding]::UTF8.GetBytes($Value))
-    return "CONVERT(X'$hex' USING utf8mb4)"
+# 포함 분류는 전부, 음식은 무작위 30개만 골라 contentId 오름차순으로 반환한다.
+function Select-MigrationLocations {
+    param([object[]]$Locations, [Nullable[int]]$RandomSeed)
+    $included = @($Locations | Where-Object { $_.Category -in $IncludedCategories })
+    $restaurants = @($Locations | Where-Object Category -eq $RestaurantCategory)
+    if ($restaurants.Count -lt $RestaurantCount) {
+        throw "음식 장소가 ${RestaurantCount}개보다 적습니다: $($restaurants.Count)개"
+    }
+    $randomArgs = @{ InputObject = $restaurants; Count = $RestaurantCount }
+    if ($null -ne $RandomSeed) { $randomArgs.SetSeed = $RandomSeed }
+    $pickedRestaurants = @(Get-Random @randomArgs)
+    return @($included + $pickedRestaurants) | Sort-Object ContentId
 }
 
-# 임시 테이블에 수집 결과를 담고 DB에 없는 contentId만 추가한다. 기존 행은 수정하지 않는다.
-function New-LocationImportSql {
+# 마이그레이션 파일에서 읽을 수 있도록 문자열 리터럴로 쓴다. 역슬래시와 작은따옴표만 이스케이프한다.
+function ConvertTo-SqlText {
+    param([string]$Value)
+    return "'" + $Value.Replace('\', '\\').Replace("'", "''") + "'"
+}
+
+# LOCATION INSERT 마이그레이션 본문을 만든다. ID는 지정하지 않고 contentId 오름차순으로 넣는다.
+function New-LocationMigrationSql {
     param([object[]]$Locations)
-    if ($Locations.Count -eq 0) { throw '빈 목록으로 장소를 적재할 수 없습니다.' }
+    if ($Locations.Count -eq 0) { throw '빈 목록으로 마이그레이션을 생성할 수 없습니다.' }
     $sql = [Text.StringBuilder]::new()
-    [void]$sql.AppendLine('SET NAMES utf8mb4;')
-    # 임시 테이블 CHECK 실패는 mysql 배치 실행을 중단시켜 COMMIT 전에 연결 종료/롤백된다.
-    [void]$sql.AppendLine('CREATE TEMPORARY TABLE location_import_check (actual BIGINT NOT NULL, expected BIGINT NOT NULL, CHECK (actual = expected)) ENGINE=InnoDB;')
-    [void]$sql.AppendLine('CREATE TEMPORARY TABLE location_import_stage LIKE `location`;')
-    [void]$sql.AppendLine('START TRANSACTION;')
+    [void]$sql.AppendLine('-- scripts/generate_location_migration.ps1로 생성한 파일이다. 직접 수정하지 말고 스크립트를 다시 실행한다.')
+    [void]$sql.AppendLine("-- TourAPI 제주 장소 중 $($IncludedCategories -join '·')는 전부, ${RestaurantCategory}은 무작위 ${RestaurantCount}개를 포함한다.")
+    foreach ($category in @($IncludedCategories + $RestaurantCategory)) {
+        $count = @($Locations | Where-Object Category -eq $category).Count
+        [void]$sql.AppendLine("-- ${category}: ${count}개")
+    }
+    [void]$sql.AppendLine("-- 전체: $($Locations.Count)개 / 인증 반경: ${LocationRadiusMeter}m")
     for ($start = 0; $start -lt $Locations.Count; $start += $SqlBatchSize) {
         $last = [Math]::Min($start + $SqlBatchSize, $Locations.Count)
         $tuples = for ($index = $start; $index -lt $last; $index++) {
@@ -244,99 +265,45 @@ function New-LocationImportSql {
                 $row.Latitude.ToString('R', $InvariantCulture)
                 $row.Longitude.ToString('R', $InvariantCulture)
             )
-            '(' + ($values -join ', ') + ')'
+            '    (' + ($values -join ', ') + ')'
         }
-        [void]$sql.AppendLine('INSERT INTO location_import_stage (`content_id`, `title`, `address`, `category`, `radius`, `latitude`, `longitude`) VALUES')
-        [void]$sql.AppendLine(($tuples -join ",`n"))
+        [void]$sql.AppendLine()
+        [void]$sql.AppendLine('INSERT INTO `location` (`content_id`, `title`, `address`, `category`, `radius`, `latitude`, `longitude`)')
+        [void]$sql.AppendLine('VALUES')
+        [void]$sql.Append(($tuples -join ",`r`n"))
         [void]$sql.AppendLine(';')
     }
-    $ids = ($Locations | ForEach-Object { $_.ContentId.ToString($InvariantCulture) }) -join ','
-    [void]$sql.AppendLine(@'
-INSERT INTO `location` (`content_id`, `title`, `address`, `category`, `radius`, `latitude`, `longitude`)
-SELECT s.content_id, s.title, s.address, s.category, s.radius, s.latitude, s.longitude
-FROM location_import_stage s
-LEFT JOIN `location` existing ON existing.content_id = s.content_id
-WHERE existing.id IS NULL
-ORDER BY s.content_id;
-SET @location_import_inserted = ROW_COUNT();
-'@)
-    $condition = " WHERE ``content_id`` IN ($ids)"
-    [void]$sql.AppendLine("INSERT INTO location_import_check SELECT COUNT(*), $($Locations.Count) FROM ``location``$condition;")
-    [void]$sql.AppendLine('COMMIT;')
-    [void]$sql.AppendLine("SELECT CONCAT('inserted_count=', @location_import_inserted);")
-    [void]$sql.AppendLine("SELECT CONCAT('skipped_count=', $($Locations.Count) - @location_import_inserted);")
-    [void]$sql.AppendLine("SELECT CONCAT('verified_count=', COUNT(*)) FROM ``location`` WHERE ``content_id`` IN ($ids);")
-    [void]$sql.AppendLine("SELECT CONCAT('target_database=', DATABASE());")
     return $sql.ToString()
 }
 
-# Compose의 mysql 서비스 안에서 컨테이너 계정으로 실행한다. 외부 MYSQL_HOST는 사용하지 않는다.
-function Invoke-LocalMySql {
-    param([string]$ProjectRoot, [string]$Sql)
-    $startInfo = [Diagnostics.ProcessStartInfo]::new('docker')
-    $startInfo.UseShellExecute = $false
-    $startInfo.RedirectStandardInput = $true
-    $startInfo.RedirectStandardOutput = $true
-    $startInfo.RedirectStandardError = $true
-    $startInfo.StandardInputEncoding = [Text.UTF8Encoding]::new($false)
-    $startInfo.StandardOutputEncoding = [Text.Encoding]::UTF8
-    $startInfo.StandardErrorEncoding = [Text.Encoding]::UTF8
-    foreach ($argument in @('compose', '-f', (Join-Path $ProjectRoot 'compose.yaml'), '--project-directory', $ProjectRoot,
-            'exec', '-T', 'mysql', 'sh', '-c',
-            'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql --default-character-set=utf8mb4 --batch --skip-column-names -u"$MYSQL_USER" "$MYSQL_DATABASE"')) {
-        [void]$startInfo.ArgumentList.Add($argument)
-    }
-    $process = [Diagnostics.Process]::new()
-    $process.StartInfo = $startInfo
-    try {
-        [void]$process.Start()
-        $outputTask = $process.StandardOutput.ReadToEndAsync()
-        $errorTask = $process.StandardError.ReadToEndAsync()
-        $process.StandardInput.Write($Sql)
-        $process.StandardInput.Close()
-        $process.WaitForExit()
-        $outputText = $outputTask.GetAwaiter().GetResult()
-        $errorText = $errorTask.GetAwaiter().GetResult()
-        if ($process.ExitCode -ne 0) {
-            throw "로컬 Docker MySQL 실행 실패. mysql 서비스 기동·스키마·접속 계정을 확인하십시오.`n$errorText"
-        }
-        return $outputText
-    } finally { $process.Dispose() }
-}
-
-# 수집·검증 후 미리보기 또는 로컬 DB 적재를 수행한다. 앱 실행이나 컨테이너 생성은 하지 않는다.
-function Invoke-LocationImport {
+# 수집·선택 후 미리보기 또는 마이그레이션 파일 생성을 수행한다. DB는 연결하지 않는다.
+function Invoke-LocationMigrationGeneration {
     if ($Help) {
-        Write-Host '사용: pwsh -File .\scripts\insert_location.ps1 [-DryRun]'
-        Write-Host '-DryRun: TourAPI 수집·검증·분류별 개수만 확인하고 DB를 변경하지 않습니다.'
+        Write-Host '사용: pwsh -File .\scripts\generate_location_migration.ps1 [-DryRun] [-Seed <정수>]'
+        Write-Host "-DryRun: TourAPI 수집·검증·분류별 개수만 확인하고 $MigrationFileName 을 쓰지 않습니다."
+        Write-Host '-Seed: 음식 무작위 선택의 시드. 같은 시드와 같은 TourAPI 응답이면 같은 30개를 고릅니다.'
         return
     }
     $projectRoot = Split-Path -Parent $PSScriptRoot
     $config = Read-ImportConfiguration $projectRoot
-    if (!$DryRun) {
-        # 수집 전에 컨테이너와 LOCATION 테이블 접근 가능 여부만 확인한다.
-        $target = Invoke-LocalMySql $projectRoot 'SELECT DATABASE(); SELECT 1 FROM `location` LIMIT 0;'
-        Write-Host "대상: 로컬 Compose mysql 서비스 / DB=$($target.Trim())"
-    }
-    $locations = @(Get-TourApiLocations $config)
-    foreach ($category in $LocationCategories.Values) {
+    $all = @(Get-TourApiLocations $config)
+    $locations = @(Select-MigrationLocations $all $SeedValue)
+    foreach ($category in @($IncludedCategories + $RestaurantCategory)) {
         $count = @($locations | Where-Object Category -eq $category).Count
         Write-Host "${category}: ${count}건"
     }
-    Write-Host "전체 저장 대상: $($locations.Count)건 / 반경: ${LocationRadiusMeter}m"
-    if ($DryRun) { Write-Host '미리보기 완료: DB를 변경하지 않았습니다.'; return }
-    $sql = New-LocationImportSql $locations
-    $outputText = Invoke-LocalMySql $projectRoot $sql
-    $verification = [regex]::Match($outputText, '(?m)^verified_count=(\d+)\r?$')
-    if (!$verification.Success -or [long]$verification.Groups[1].Value -ne $locations.Count) {
-        throw '저장 후 LOCATION 건수 검증이 실패했습니다. COMMIT 이후 검증이므로 DB를 확인하십시오.'
-    }
-    Write-Host $outputText.Trim()
-    Write-Host 'LOCATION 추가 완료. 기존 contentId는 건너뛰었으며 기존 장소 정보와 연결 데이터는 변경하지 않았습니다.'
+    Write-Host "마이그레이션 대상: $($locations.Count)건 / 반경: ${LocationRadiusMeter}m"
+    if ($DryRun) { Write-Host '미리보기 완료: 파일을 쓰지 않았습니다.'; return }
+    $path = Join-Path $projectRoot "src/main/resources/db/migration/$MigrationFileName"
+    [IO.File]::WriteAllText($path, (New-LocationMigrationSql $locations), [Text.UTF8Encoding]::new($false))
+    Write-Host "생성 완료: $path"
+    Write-Host '기존 DB에는 반영되지 않습니다. 볼륨을 다시 만들고 앱을 기동하면 Flyway가 적용합니다.'
 }
 
-# dot-source는 검증용 함수 로딩만 수행하고 API 호출이나 DB 적재를 자동 실행하지 않는다.
+# dot-source는 검증용 함수 로딩만 수행하고 API 호출이나 파일 생성을 자동 실행하지 않는다.
 if ($MyInvocation.InvocationName -ne '.') {
-    try { Invoke-LocationImport }
+    # -Seed를 생략하면 매번 다른 음식 30개를 고른다.
+    $SeedValue = if ($PSBoundParameters.ContainsKey('Seed')) { $Seed } else { $null }
+    try { Invoke-LocationMigrationGeneration }
     catch { Write-Error $_.Exception.Message; exit 1 }
 }

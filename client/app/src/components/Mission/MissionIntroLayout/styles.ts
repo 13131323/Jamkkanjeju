@@ -109,6 +109,32 @@ export const missionIntroStyles = StyleSheet.create({
   // 캐릭터 PNG는 배경이 투명하다. 뒤에 깔리는 원 색은 rewardImageBackground로 주입
   // (디자인의 #d9d9d9 사각형은 그 위 흰 원에 완전히 가려지는 placeholder라 재현하지 않는다)
   rewardImage: { width: 52, height: 52, borderRadius: 26 },
+  // "획득" 도장. 원(64)의 오른쪽 아래에 걸치게 얹고 -15° 기울여 손으로 찍은 느낌을 낸다.
+  // 바깥·안쪽 두 겹의 붉은 테두리와 반투명 흰 바탕으로 아래 그림 위에서도 글자가 읽히게 한다.
+  receivedStamp: {
+    position: 'absolute',
+    right: -10,
+    bottom: -6,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
+    borderColor: '#e04444',
+    backgroundColor: 'rgba(255,255,255,0.85)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    transform: [{ rotate: '-15deg' }],
+  },
+  receivedStampInner: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#e04444',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  receivedStampText: { fontFamily: 'Pretendard-Bold', fontSize: 12, lineHeight: 16, color: '#e04444' },
   // 남은 보상이 없을 때(보상을 다 받은 미션) 원 자리에 들어가는 문구.
   // rewardRow가 flexDirection: 'row'라 폭을 안 주면 콘텐츠 폭(360-38*2=284)을 넘겨 삐져나온다.
   // flex: 1로 행을 채워 그 안에서 줄바꿈·가운데 정렬되게 한다(titleCentered와 같은 이유).

@@ -1,7 +1,5 @@
 import { replaceEqualDeep, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import * as Location from 'expo-location';
-import { applyAdminPosition } from '@/store/adminLocation';
 import { AppState } from 'react-native';
 import { wasApiErrorNotified, COOP_STEP, type CoopMissionProgressResponse, type JoinCoopMissionResponse, type RoleCard, type RoleProgress } from '@packages/shared';
 import {
@@ -20,7 +18,8 @@ import {
 import { useCurrentCoordsOnce } from '@/hooks/useCurrentCoordsOnce';
 import { useCoopPartyStore } from '@/store/coopParty';
 import { describeApiError } from '@/utils/apiError';
-import { resolveCoopFailure, shouldRetryCoopStatus, type CoopFailure } from '@/utils/coopFailure';
+import { CoopLocationPermissionError, resolveCoopFailure, shouldRetryCoopStatus, type CoopFailure } from '@/utils/coopFailure';
+import { readMissionCoordinates } from '@/utils/missionCoordinates';
 import { remainingRoleAssignTargets } from '@/utils/coopRole';
 import { randomRoleAssignments } from '@/utils/coopRoleAssignment';
 import { mergeCoopStatus } from '@/utils/coopStatusMerge';
@@ -429,11 +428,14 @@ export function useStartCoopMission() {
 
   const start = useCallback(
     async (cooperativeMissionId: number) => {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (permission.status !== 'granted') throw new Error('위치 권한이 필요해요.');
-      const position = (await Location.getLastKnownPositionAsync()) ?? (await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }));
-      const coords = applyAdminPosition(position.coords);
-      const started = await mutation.mutateAsync({ cooperativeMissionId });
+      // 서버가 이 좌표로 미션 장소 방문 여부를 판정한다(신규 시작·이어하기 모두)
+      const located = await readMissionCoordinates();
+      if (!located.ok) {
+        if (located.reason === 'permission-denied') throw new CoopLocationPermissionError();
+        throw new Error('현재 위치를 확인하지 못했어요.');
+      }
+      const coords = located.coords;
+      const started = await mutation.mutateAsync({ cooperativeMissionId, params: { latitude: coords.latitude, longitude: coords.longitude } });
       const status = await fetchCoopStatus(started.cooperativeMissionProgressId, { latitude: coords.latitude, longitude: coords.longitude });
       queryClient.setQueryData(coopStatusQueryKey(started.cooperativeMissionProgressId, { latitude: coords.latitude, longitude: coords.longitude }), status);
       enterRoom({
@@ -476,9 +478,10 @@ export function useJoinCoopMission() {
   const join = useCallback(
     async (teamToken: string): Promise<JoinCoopMissionResult> => {
       try {
-        const permission = await Location.requestForegroundPermissionsAsync();
-        if (permission.status !== 'granted') return { ok: false, failure: 'location-required' };
-        const joined = await mutation.mutateAsync({ data: { teamToken } });
+        // 처음 합류할 때 서버가 이 좌표로 미션 장소 방문 여부를 판정한다
+        const located = await readMissionCoordinates();
+        if (!located.ok) return { ok: false, failure: located.reason === 'permission-denied' ? 'location-required' : 'retryable' };
+        const joined = await mutation.mutateAsync({ data: { teamToken, latitude: located.coords.latitude, longitude: located.coords.longitude } });
         enterRoom({
           missionProgressId: joined.cooperativeMissionProgressId,
           teamToken,

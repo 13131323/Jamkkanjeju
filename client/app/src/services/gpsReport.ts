@@ -4,7 +4,7 @@ import { toKstTimestamp } from '@/utils/kstTimestamp';
 /**
  * GPS 서버 저장의 "지금 보낼 차례인가" 판정과 요청 바디 변환.
  *
- * 전송(gpsSender)과 따로 둔 이유는 stepCountRequest.ts와 같다: sender는 생성된 API를
+ * 전송(gpsSender)과 따로 둔 이유: sender는 생성된 API를
  * import하고 그 체인이 axios → react-native까지 이어져서, vitest(플레인 node, Metro 트랜스폼
  * 없음)에서 import하는 순간 react-native의 Flow 구문을 파싱하지 못해 죽는다.
  * 이 파일의 런타임 import는 kstTimestamp(순수 TS)뿐이라 테스트에서 그대로 불러올 수 있다.
@@ -39,7 +39,7 @@ export const GPS_REPORT_INTERVAL_MS = 600_000;
  * expo-background-task의 `minimumInterval`은 **단위가 분이다**(iOS 구현이
  * `didRegisterTask(minutes:)`로 받는다). 초로 착각해 `10 * 60`을 넣으면 600분,
  * 즉 10시간에 한 번이 되는데 **아무 에러도 나지 않고** 그냥 태스크가 안 깨는 것처럼 보인다.
- * 걸음 수 쪽(services/backgroundTask.ts)이 실제로 `15 * 60`으로 이 함정에 빠져 900분,
+ * 예전 걸음 수 전송 태스크가 실제로 `15 * 60`으로 이 함정에 빠져 900분,
  * 즉 15시간에 한 번으로 등록돼 있었다(2026-09-10에 15로 수정). 그래서 이 파일은 분 단위
  * 상수를 따로 두고 테스트로 못박는다 — 곱셈 하나가 조용히 기능을 죽이는 자리다.
  *

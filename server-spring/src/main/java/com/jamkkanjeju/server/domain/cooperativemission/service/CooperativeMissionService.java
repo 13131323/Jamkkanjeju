@@ -9,12 +9,18 @@ import com.jamkkanjeju.server.common.image.ImageValidator;
 import com.jamkkanjeju.server.domain.auth.entity.User;
 import com.jamkkanjeju.server.domain.auth.repository.UserRepository;
 import com.jamkkanjeju.server.domain.cooperativemission.dto.DecideCooperativeMissionParticipantRequest.Decision;
+import com.jamkkanjeju.server.domain.cooperativemission.dto.JoinCooperativeMissionRequest;
 import com.jamkkanjeju.server.domain.cooperativemission.dto.JoinCooperativeMissionResponse;
 import com.jamkkanjeju.server.domain.cooperativemission.dto.SaveCooperativeMissionProgressRequest;
 import com.jamkkanjeju.server.domain.cooperativemission.dto.SaveCooperativeMissionRoleAssignmentRequest;
 import com.jamkkanjeju.server.domain.cooperativemission.dto.SaveCooperativeMissionRoleProgressRequest;
 import com.jamkkanjeju.server.domain.cooperativemission.dto.SaveCooperativeMissionRoleProgressResponse;
+import com.jamkkanjeju.server.domain.cooperativemission.dto.StartCooperativeMissionLocationRequest;
 import com.jamkkanjeju.server.domain.cooperativemission.dto.StartCooperativeMissionResponse;
+import com.jamkkanjeju.server.domain.map.entity.Location;
+import com.jamkkanjeju.server.domain.map.service.TravelEstimator;
+import com.jamkkanjeju.server.domain.map.service.VisitedLocationRecorder;
+import com.jamkkanjeju.server.domain.mission.service.MissionCompletionChecker;
 import com.jamkkanjeju.server.domain.cooperativemission.entity.CooperativeMission;
 import com.jamkkanjeju.server.domain.cooperativemission.entity.CooperativeMissionParticipant;
 import com.jamkkanjeju.server.domain.cooperativemission.entity.CooperativeMissionProgress;
@@ -38,6 +44,7 @@ import java.time.LocalDateTime;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -54,7 +61,8 @@ public class CooperativeMissionService {
 
     private static final int TEAM_TOKEN_BYTE_LENGTH = 32;
     private static final long MAX_PARTICIPANT_COUNT = 6L;
-    private static final int COMPLETION_REWARD_LIMIT = 3;
+    /** 팀원 전원이 역할을 완료했을 때 지급하는 보상 종류 수(AR 캐릭터·포인트·쿠폰) */
+    private static final int MAX_COMPLETION_REWARD_COUNT = 3;
     private static final int PERFORMANCE_STEP = 2;
 
     private final UserRepository userRepository;
@@ -68,12 +76,16 @@ public class CooperativeMissionService {
     private final ImageValidator imageValidator;
     private final BlobStorageClient blobStorageClient;
     private final CooperativeMissionPhotoVerifier cooperativeMissionPhotoVerifier;
+    private final TravelEstimator travelEstimator;
+    private final MissionCompletionChecker missionCompletionChecker;
     private final Clock clock;
+    private final VisitedLocationRecorder visitedLocationRecorder;
     private final SecureRandom secureRandom = new SecureRandom();
 
     /** 해당 미션에서 본인이 참가·대기 중인 팀을 이어가고, 없으면 새 팀과 방장 참가자를 함께 생성한다. */
     @Transactional
-    public StartCooperativeMissionResponse startCooperativeMission(Long userId, Long missionId) {
+    public StartCooperativeMissionResponse startCooperativeMission(
+            Long userId, Long missionId, StartCooperativeMissionLocationRequest location) {
         // 1. 현재 사용자 확인 및 잠금 (이어하기 조회부터 생성까지 동시 중복 생성을 막는다)
         User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHORIZED));
@@ -81,9 +93,18 @@ public class CooperativeMissionService {
         // 2. 협동 미션 확인 (확인 전에는 진행도·참가자·팀 토큰을 만들지 않는다)
         CooperativeMission cooperativeMission = cooperativeMissionRepository.findById(missionId)
                 .orElseThrow(() -> new BusinessException(CooperativeMissionErrorCode.COOPERATIVE_MISSION_NOT_FOUND));
-        if (cooperativeMission.getStatus() == MissionActivationStatus.INACTIVE) {
+        if (cooperativeMission.getStatus() == MissionActivationStatus.INACTIVE || cooperativeMission.getLocation() == null) {
             throw new BusinessException(CooperativeMissionErrorCode.COOPERATIVE_MISSION_INACTIVE);
         }
+
+        // 2-1. 완료 기록 확인 (방장·팀원으로 이 미션을 완료한 사용자는 다시 시작하지 못한다)
+        validateNotCompleted(userId, cooperativeMission.getMissionId());
+
+        // 2-2. 미션 장소 방문 확인 (신규 시작·이어하기 모두 장소 인증 반경 안에서만 허용한다)
+        validateVisited(cooperativeMission.getLocation(), location.latitude(), location.longitude(),
+                CooperativeMissionErrorCode.COOPERATIVE_LOCATION_NOT_VISITED);
+        // 2-3. 방문이 확인된 미션 장소를 방문 기록이 없을 때만 남긴다
+        visitedLocationRecorder.recordIfAbsent(user, cooperativeMission.getLocation());
 
         // 3. 본인이 참가·대기 중인 팀 조회 (역할과 무관하며 PENDING을 자동 수락하지 않는다)
         var savedParticipant = cooperativeMissionParticipantRepository
@@ -108,7 +129,8 @@ public class CooperativeMissionService {
 
     /** 팀 토큰에 해당하는 진행 중인 팀에 기존 참가 정보를 반환하거나 수락 대기 팀원을 새로 등록한다. */
     @Transactional
-    public JoinCooperativeMissionResponse joinCooperativeMission(Long userId, String teamToken) {
+    public JoinCooperativeMissionResponse joinCooperativeMission(Long userId, JoinCooperativeMissionRequest request) {
+        String teamToken = request.teamToken();
         // 1. 사용자 잠금 (시작/이어하기와 참여 요청 사이의 동일 사용자·미션 중복 참가를 막는다)
         User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.UNAUTHORIZED));
@@ -118,7 +140,7 @@ public class CooperativeMissionService {
                 .filter(savedProgress -> savedProgress.getMissionStatus() == MissionProgressStatus.IN_PROGRESS)
                 .orElseThrow(() -> new BusinessException(CooperativeMissionErrorCode.INVALID_INVITE_TOKEN));
         CooperativeMission cooperativeMission = progress.getCooperativeMission();
-        if (cooperativeMission.getStatus() == MissionActivationStatus.INACTIVE) {
+        if (cooperativeMission.getStatus() == MissionActivationStatus.INACTIVE || cooperativeMission.getLocation() == null) {
             throw new BusinessException(CooperativeMissionErrorCode.COOPERATIVE_MISSION_INACTIVE);
         }
 
@@ -128,6 +150,15 @@ public class CooperativeMissionService {
         if (savedParticipant.isPresent()) {
             return JoinCooperativeMissionResponse.of(progress, savedParticipant.get(), false);
         }
+
+        // 3-1. 처음 합류하는 사용자는 이 미션을 완료한 기록이 없어야 한다
+        validateNotCompleted(userId, cooperativeMission.getMissionId());
+
+        // 3-2. 처음 합류하는 사용자만 미션 장소 방문을 확인한다 (이미 등록된 사용자는 위에서 그대로 반환했다)
+        validateVisited(cooperativeMission.getLocation(), request.latitude(), request.longitude(),
+                CooperativeMissionErrorCode.COOPERATIVE_JOIN_LOCATION_NOT_VISITED);
+        // 3-3. 처음 합류하는 사용자의 미션 장소 방문 기록을 없을 때만 남긴다
+        visitedLocationRecorder.recordIfAbsent(user, cooperativeMission.getLocation());
 
         // 4. 같은 미션의 다른 진행 중인 팀에 참가·대기 중이면 새 팀에 중복 참가하지 못한다
         boolean participatingInAnotherTeam = cooperativeMissionParticipantRepository
@@ -268,19 +299,16 @@ public class CooperativeMissionService {
             return;
         }
 
-        // 6. 미인증 역할이 남아 있는 종료는 별도 중단 API의 책임이다
-        boolean unfinishedRoleExists = cooperativeMissionRoleProgressRepository
-                .findAllByParticipantCooperativeMissionProgressIdOrderByParticipantIdAscRoleCardIdAsc(progressId)
-                .stream()
-                .anyMatch(role -> role.getProgressStatus() != MissionProgressStatus.COMPLETED);
-        if (unfinishedRoleExists) {
-            throw new BusinessException(CooperativeMissionErrorCode.COOPERATIVE_MISSION_STEP_NOT_ALLOWED);
-        }
-
-        // 8. 현재 팀을 완료하기 전에 사용자별 과거 완료·지급 이력을 확인해 최초 보상만 지급한다
-        participants.stream()
+        // 6. 방장은 미인증 역할이 남아 있어도 팀 미션을 끝낼 수 있다. 보상 개수는 역할을 모두 완료한 인원 비율로 정한다
+        var acceptedParticipants = participants.stream()
                 .filter(participant -> participant.getParticipantStatus() == ParticipantStatus.ACCEPTED)
-                .forEach(participant -> grantFirstCompletionReward(participant.getUser(), mission, progressId));
+                .toList();
+        int rewardCount = completionRewardCount(acceptedParticipants, cooperativeMissionRoleProgressRepository
+                .findAllByParticipantCooperativeMissionProgressIdOrderByParticipantIdAscRoleCardIdAsc(progressId));
+
+        // 8. 현재 팀을 완료하기 전에 사용자별 과거 완료·지급 이력을 확인해 최초 보상만 지급한다. 팀 전원이 같은 개수를 받는다
+        acceptedParticipants.forEach(participant ->
+                grantFirstCompletionReward(participant.getUser(), mission, progressId, rewardCount));
         progress.moveToNextStep();
         progress.complete(LocalDateTime.now(clock));
         // 9. 단계·완료 시각·전체 참가자 보상은 같은 트랜잭션에서 커밋하며 실패 시 함께 롤백된다
@@ -498,8 +526,27 @@ public class CooperativeMissionService {
         cooperativeMissionProgressRepository.delete(progress);
     }
 
-    /** 과거 완료나 일부라도 지급된 이력이 있으면 제외하고, 최초 완료 사용자에게 설정된 보상을 모두 지급한다. */
-    private void grantFirstCompletionReward(User user, CooperativeMission mission, Long progressId) {
+    /**
+     * 팀 보상 개수 = ⌈3 × 역할을 모두 완료한 인원 ÷ 수락된 참가자 수⌉. 아무도 완료하지 못했으면 0이다.
+     * 맡은 역할이 하나라도 미인증인 참가자는 완료 인원에 넣지 않는다.
+     */
+    private int completionRewardCount(List<CooperativeMissionParticipant> acceptedParticipants,
+                                      List<CooperativeMissionRoleProgress> roleProgresses) {
+        if (acceptedParticipants.isEmpty()) {
+            return 0;
+        }
+        Map<Long, List<CooperativeMissionRoleProgress>> rolesByParticipantId = roleProgresses.stream()
+                .collect(Collectors.groupingBy(role -> role.getParticipant().getId()));
+        long completedCount = acceptedParticipants.stream()
+                .map(participant -> rolesByParticipantId.getOrDefault(participant.getId(), List.of()))
+                .filter(roles -> !roles.isEmpty()
+                        && roles.stream().allMatch(role -> role.getProgressStatus() == MissionProgressStatus.COMPLETED))
+                .count();
+        return (int) Math.ceilDiv(MAX_COMPLETION_REWARD_COUNT * completedCount, (long) acceptedParticipants.size());
+    }
+
+    /** 과거 완료나 일부라도 지급된 이력이 있으면 제외하고, 최초 완료 사용자에게 팀 보상 개수만큼 지급한다. */
+    private void grantFirstCompletionReward(User user, CooperativeMission mission, Long progressId, int rewardCount) {
         boolean previouslyCompleted = cooperativeMissionParticipantRepository
                 .findAllByUserIdAndMissionId(user.getId(), mission.getMissionId()).stream()
                 .filter(participant -> participant.getParticipantStatus() == ParticipantStatus.ACCEPTED)
@@ -521,7 +568,7 @@ public class CooperativeMissionService {
 
         // 공통 지급기는 미지급 항목을 채울 수 있으므로 최초 완료 판단을 통과한 경우에만 호출한다.
         missionRewardGranter.grant(user, mission.getMission(), mission.getArCharacter(),
-                mission.getPoint(), mission.getCoupon(), COMPLETION_REWARD_LIMIT);
+                mission.getPoint(), mission.getCoupon(), rewardCount);
     }
 
     /** 새 팀을 첫 단계부터 만들고 현재 사용자를 수락된 방장으로 등록한다. 과거 완료 기록은 유지한다. */
@@ -541,6 +588,26 @@ public class CooperativeMissionService {
                 .participantRole(ParticipantRole.HOST)
                 .joinedAt(LocalDateTime.now(clock))
                 .build());
+    }
+
+    /** 방장·팀원 구분 없이 수락된 참가자로 이 미션의 팀을 완료한 기록이 있으면 거절한다. 나가거나 거절당한 기록은 제외한다. */
+    private void validateNotCompleted(Long userId, Long missionId) {
+        // TODO: 추후 관리자 계정에서는 완료한 미션도 다시 시작할 수 있도록 조건을 푼다.
+        boolean completed = cooperativeMissionParticipantRepository.findAllByUserIdAndMissionId(userId, missionId).stream()
+                .anyMatch(missionCompletionChecker::isCompleted);
+        if (completed) {
+            throw new BusinessException(CooperativeMissionErrorCode.COOPERATIVE_MISSION_ALREADY_COMPLETED);
+        }
+    }
+
+    /** 요청 위치가 미션 장소의 인증 반경(m) 밖이면 진행도·참가자를 변경하기 전에 거절한다. 반경과 같은 거리는 방문으로 본다. */
+    private void validateVisited(Location missionLocation, double latitude, double longitude,
+                                 CooperativeMissionErrorCode notVisited) {
+        double distanceMeter = travelEstimator.distanceMeter(latitude, longitude,
+                missionLocation.getLatitude(), missionLocation.getLongitude());
+        if (distanceMeter > missionLocation.getRadius()) {
+            throw new BusinessException(notVisited);
+        }
     }
 
     /** 암호학적으로 안전한 32바이트 난수를 패딩 없는 URL-safe 팀 토큰으로 만든다. */

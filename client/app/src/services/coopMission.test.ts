@@ -19,17 +19,17 @@ describe('협동 미션 v2 API 계약', () => {
   beforeEach(() => {
     request.mockReset();
   });
-  it('공통 미션 ID로 인트로와 시작 API를 호출한다', async () => {
+  it('공통 미션 ID로 인트로와 시작 API를 호출하고 방문 판정 좌표를 전송한다', async () => {
     await home('COOPERATIVE', 42);
     expect(request.mock.calls[0][0].url).toBe('/api/v2/missions/42');
     request.mockResolvedValue({ cooperativeMissionProgressId: 91, teamToken: null });
-    expect(await start(42)).toEqual({ cooperativeMissionProgressId: 91, teamToken: null });
-    expect(request.mock.calls[1][0]).toEqual({ url: '/api/v2/cooperative-missions/42/progress', method: 'POST', signal: undefined });
+    expect(await start(42, { latitude: 33.5, longitude: 126.5 })).toEqual({ cooperativeMissionProgressId: 91, teamToken: null });
+    expect(request.mock.calls[1][0]).toEqual({ url: '/api/v2/cooperative-missions/42/progress', method: 'POST', params: { latitude: 33.5, longitude: 126.5 }, signal: undefined });
   });
-  it('초대 토큰을 전송하고 새 진행도 필드를 받는다', async () => {
+  it('초대 토큰과 방문 판정 좌표를 전송하고 새 진행도 필드를 받는다', async () => {
     request.mockResolvedValue({ cooperativeMissionProgressId: 91, participantId: 7, participantStatus: 'PENDING' });
-    expect(await join({ teamToken: 'invite-token' })).toEqual({ cooperativeMissionProgressId: 91, participantId: 7, participantStatus: 'PENDING' });
-    expect(request.mock.calls[0][0]).toMatchObject({ url: '/api/v2/cooperative-missions/join-requests', method: 'POST', data: { teamToken: 'invite-token' } });
+    expect(await join({ teamToken: 'invite-token', latitude: 33.5, longitude: 126.5 })).toEqual({ cooperativeMissionProgressId: 91, participantId: 7, participantStatus: 'PENDING' });
+    expect(request.mock.calls[0][0]).toMatchObject({ url: '/api/v2/cooperative-missions/join-requests', method: 'POST', data: { teamToken: 'invite-token', latitude: 33.5, longitude: 126.5 } });
   });
   it('수락과 거절 모두 같은 PATCH 주소에 decision을 전송한다', async () => {
     await accept(91, 7);

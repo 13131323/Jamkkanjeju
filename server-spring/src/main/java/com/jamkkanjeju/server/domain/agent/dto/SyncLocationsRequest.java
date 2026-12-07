@@ -28,7 +28,7 @@ public record SyncLocationsRequest(
             @NotNull @Positive Long contentId,
             @NotBlank @Size(max = 100) String title,
             @NotBlank @Size(max = 255) String address,
-            @NotBlank @Pattern(regexp = "^(축제·공연·행사|체험관광|음식|쇼핑|문화관광|레저스포츠)$") String category,
+            @NotBlank @Pattern(regexp = "^(문화관광|체험관광|레저스포츠|음식)$") String category,
             @NotNull @PositiveOrZero Integer radius,
             @NotNull @DecimalMin("-90") @DecimalMax("90") Double latitude,
             @NotNull @DecimalMin("-180") @DecimalMax("180") Double longitude

@@ -11,7 +11,10 @@ import { readApiErrorCode, readApiErrorStatus } from '@/utils/apiError';
 export type CoopFailure =
   /** 방이 사라졌거나 내가 그 방의 참여자가 아니다. 화면에 남을 이유가 없다 */
   | 'gone'
+  /** 위치 권한이 없어 좌표를 보낼 수 없다. 설정에서 허용해야만 풀린다 */
   | 'location-required'
+  /** 미션 장소의 인증 반경 밖이다(시작·이어하기·처음 합류) */
+  | 'location-not-visited'
   /** 이미 끝난 미션 */
   | 'already-completed'
   /** 정원이 찼다(참여 요청) */
@@ -31,10 +34,19 @@ export type CoopFailure =
   /** 그 외. 재시도가 의미 있을 수 있다 */
   | 'retryable';
 
+/** 시작 요청 전에 위치 권한을 얻지 못했음을 알리는 오류. resolveCoopFailure가 'location-required'로 좁힌다 */
+export class CoopLocationPermissionError extends Error {
+  constructor() {
+    super('위치 권한이 필요해요.');
+    this.name = 'CoopLocationPermissionError';
+  }
+}
+
 /** 요청이 너무 잦다는 표준 응답 코드 */
 const HTTP_TOO_MANY_REQUESTS = 429;
 
 export function resolveCoopFailure(error: unknown): CoopFailure {
+  if (error instanceof CoopLocationPermissionError) return 'location-required';
   // **코드보다 먼저 본다.** 429는 게이트웨이·미들웨어가 돌려주는 경우가 많아
   // 바디에 우리 에러 코드가 없다 — 코드로만 가르면 'retryable'로 떨어져 곧바로 재시도한다.
   if (readApiErrorStatus(error) === HTTP_TOO_MANY_REQUESTS) return 'rate-limited';
@@ -50,6 +62,9 @@ export function resolveCoopFailure(error: unknown): CoopFailure {
       return 'already-completed';
     case ERROR_CODE.COOPERATIVE_MISSION_FULL:
       return 'full';
+    case ERROR_CODE.COOPERATIVE_LOCATION_NOT_VISITED:
+    case ERROR_CODE.COOPERATIVE_JOIN_LOCATION_NOT_VISITED:
+      return 'location-not-visited';
     case ERROR_CODE.COOPERATIVE_MISSION_JOIN_CLOSED:
       return 'join-closed';
     case ERROR_CODE.INVALID_INVITE_TOKEN:
@@ -68,7 +83,8 @@ export function resolveCoopFailure(error: unknown): CoopFailure {
 /** 실패별 안내 문구. 정원 초과는 사용자 지시로 미션 홈에서 토스트로 띄운다 */
 export const COOP_FAILURE_MESSAGE: Record<CoopFailure, string> = {
   gone: '미션 방이 사라졌어요.',
-  'location-required': '위치 권한을 허용한 뒤 다시 참여해주세요.',
+  'location-required': '위치 권한을 허용해야 팀에 참여할 수 있습니다',
+  'location-not-visited': '장소에 방문해야 협동 미션을 시작할 수 있습니다',
   'already-completed': '이미 끝난 미션이에요.',
   full: '정원이 초과되었어요.',
   'join-closed': '이미 시작한 미션이라 참여할 수 없어요.',
@@ -125,6 +141,7 @@ const COOP_INVITE_FAILURE_MESSAGE: Partial<Record<CoopFailure, string>> = {
   gone: '팀원이 모두 나가서 초대받은 방이 없어졌어요.',
   'already-completed': '미션이 끝나서 초대받은 방이 없어졌어요.',
   'invalid-invite': '초대 링크가 만료되어 방에 들어갈 수 없어요.',
+  'location-not-visited': '장소에 방문해야 협동 미션에 참여할 수 있습니다',
 };
 
 export function coopInviteFailureMessage(failure: CoopFailure, detail?: string): string {

@@ -48,7 +48,7 @@ class DecideCooperativeMissionParticipantServiceTest {
     @BeforeEach
     void setUp() {
         service = new CooperativeMissionService(users, missions, progresses, participants,
-                roleProgresses, cards, rewardStatuses, rewardGranter, imageValidator, blobStorageClient, photoVerifier, CLOCK);
+                roleProgresses, cards, rewardStatuses, rewardGranter, imageValidator, blobStorageClient, photoVerifier, new com.jamkkanjeju.server.domain.map.service.TravelEstimator(), new com.jamkkanjeju.server.domain.mission.service.MissionCompletionChecker(), CLOCK, org.mockito.Mockito.mock(com.jamkkanjeju.server.domain.map.service.VisitedLocationRecorder.class));
         mission = cooperativeMission(31L, null);
         progress = CooperativeMissionProgress.builder().cooperativeMission(mission).currentStep(1)
                 .teamToken("test-token").build();

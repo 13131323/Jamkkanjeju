@@ -117,7 +117,7 @@ class AgentLocationSyncApiIntegrationTest extends MySqlIntegrationTestSupport {
         return fixture;
     }
     private SyncLocationsRequest request(Fixture target) {
-        var addition = new SyncLocationsRequest.AddedLocation(CONTENT.incrementAndGet(), "새 장소", "제주시", "음식", 100, 33.5, 126.5);
+        var addition = new SyncLocationsRequest.AddedLocation(CONTENT.incrementAndGet(), "새 장소", "제주시", "문화관광", 100, 33.5, 126.5);
         var request = new SyncLocationsRequest("location-sync-" + UUID.randomUUID().toString().replace("-", ""), "db-test", "tourapi-test",
                 List.of(addition), List.of(new SyncLocationsRequest.DeletedLocation(target.locationId(), target.contentId())));
         additionIds.add(addition.contentId());
@@ -179,7 +179,7 @@ class AgentLocationSyncApiIntegrationTest extends MySqlIntegrationTestSupport {
         assertThat(count("agent_location_sync_execution", "request_id", request.requestId())).isZero();
         var original = request.addLocations().getFirst();
         var duplicate = new SyncLocationsRequest(request.requestId(), "db-test", "tourapi-test",
-                List.of(new SyncLocationsRequest.AddedLocation(target.contentId(), original.title(), original.address(), "음식", 100, 33.5, 126.5)), List.of());
+                List.of(new SyncLocationsRequest.AddedLocation(target.contentId(), original.title(), original.address(), "문화관광", 100, 33.5, 126.5)), List.of());
         send(duplicate).andExpect(status().isConflict());
         assertThat(count("location", "id", target.locationId())).isEqualTo(1);
     }

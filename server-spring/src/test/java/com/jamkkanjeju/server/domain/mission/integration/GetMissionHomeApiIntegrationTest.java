@@ -180,16 +180,20 @@ class GetMissionHomeApiIntegrationTest extends MySqlIntegrationTestSupport {
                 .andExpect(jsonPath("$.steps[0].stepTitle").value("첫 번째"))
                 .andExpect(jsonPath("$.steps[0].description").value("설명1"))
                 .andExpect(jsonPath("$.steps[1].step").value(2))
-                .andExpect(jsonPath("$.remainingReward.arCharacter.id").value(data.character().getId()))
-                .andExpect(jsonPath("$.remainingReward.arCharacter.name").value("돌담이"))
-                .andExpect(jsonPath("$.remainingReward.arCharacter.imageUrl").value("https://example.com/character.png"))
-                .andExpect(jsonPath("$.remainingReward.point").value(100))
-                .andExpect(jsonPath("$.remainingReward.coupon.couponLocation").value("쿠폰 사용처"))
-                .andExpect(jsonPath("$.remainingReward.coupon.couponPrice").value(3000))
+                .andExpect(jsonPath("$.isCompleted").value(false))
+                .andExpect(jsonPath("$.reward.arCharacter.id").value(data.character().getId()))
+                .andExpect(jsonPath("$.reward.arCharacter.name").value("돌담이"))
+                .andExpect(jsonPath("$.reward.arCharacter.imageUrl").value("https://example.com/character.png"))
+                .andExpect(jsonPath("$.reward.arCharacter.isReceived").value(false))
+                .andExpect(jsonPath("$.reward.point.amount").value(100))
+                .andExpect(jsonPath("$.reward.point.isReceived").value(false))
+                .andExpect(jsonPath("$.reward.coupon.couponLocation").value("쿠폰 사용처"))
+                .andExpect(jsonPath("$.reward.coupon.couponPrice").value(3000))
+                .andExpect(jsonPath("$.reward.coupon.isReceived").value(false))
                 .andReturn();
         String body = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
         Map<String, Object> json = JsonPath.read(body, "$");
-        assertThat(json.keySet()).containsExactlyInAnyOrder("id", "missionType", "missionTitle", "description", "remainingReward", "steps");
+        assertThat(json.keySet()).containsExactlyInAnyOrder("id", "missionType", "missionTitle", "description", "isCompleted", "reward", "steps");
         assertThat(request(data.user(), data.mission().getId()).andReturn().getResponse()
                 .getContentAsString(StandardCharsets.UTF_8)).isEqualTo(body);
         assertThat(snapshot()).isEqualTo(before);
@@ -197,7 +201,7 @@ class GetMissionHomeApiIntegrationTest extends MySqlIntegrationTestSupport {
 
     @ParameterizedTest
     @EnumSource(MissionTypeCode.class)
-    void 지급_상태는_사용자와_미션별로_격리되고_전부_지급하면_빈_보상이다(MissionTypeCode code) throws Exception {
+    void 수령_여부는_사용자와_미션별로_격리되고_항목별로_표시된다(MissionTypeCode code) throws Exception {
         Data data = data(code, MissionActivationStatus.ACTIVE, true, false);
         User otherUser = user();
         Data otherMission = data(code, MissionActivationStatus.ACTIVE, true, false);
@@ -211,12 +215,13 @@ class GetMissionHomeApiIntegrationTest extends MySqlIntegrationTestSupport {
         entityManager.persist(saved);
         var before = snapshot();
         request(data.user(), data.mission().getId()).andExpect(status().isOk())
-                .andExpect(jsonPath("$.remainingReward.arCharacter").value(nullValue()))
-                .andExpect(jsonPath("$.remainingReward.point").value(100))
-                .andExpect(jsonPath("$.remainingReward.coupon.couponLocation").value(nullValue()))
-                .andExpect(jsonPath("$.remainingReward.coupon.couponPrice").value(3000));
+                .andExpect(jsonPath("$.reward.arCharacter.isReceived").value(true))
+                .andExpect(jsonPath("$.reward.point.isReceived").value(false))
+                .andExpect(jsonPath("$.reward.coupon.couponLocation").value(nullValue()))
+                .andExpect(jsonPath("$.reward.coupon.isReceived").value(false));
         request(otherUser, data.mission().getId()).andExpect(status().isOk())
-                .andExpect(jsonPath("$.remainingReward.arCharacter.id").value(data.character().getId()));
+                .andExpect(jsonPath("$.reward.arCharacter.id").value(data.character().getId()))
+                .andExpect(jsonPath("$.reward.arCharacter.isReceived").value(false));
         assertThat(snapshot()).isEqualTo(before);
         var reloaded = entityManager.find(MissionRewardStatus.class,
                 new MissionRewardStatusId(data.mission().getId(), data.user().getId()));
@@ -224,10 +229,11 @@ class GetMissionHomeApiIntegrationTest extends MySqlIntegrationTestSupport {
         reloaded.grantCouponReward();
         before = snapshot();
         request(data.user(), data.mission().getId()).andExpect(status().isOk())
-                .andExpect(jsonPath("$.remainingReward").isMap())
-                .andExpect(jsonPath("$.remainingReward.arCharacter").value(nullValue()))
-                .andExpect(jsonPath("$.remainingReward.point").value(nullValue()))
-                .andExpect(jsonPath("$.remainingReward.coupon").value(nullValue()));
+                .andExpect(jsonPath("$.reward.arCharacter.isReceived").value(true))
+                .andExpect(jsonPath("$.reward.point.isReceived").value(true))
+                .andExpect(jsonPath("$.reward.coupon.isReceived").value(true))
+                // 보상을 모두 받았어도 완료 여부는 진행 기록으로만 판단한다
+                .andExpect(jsonPath("$.isCompleted").value(false));
         assertThat(snapshot()).isEqualTo(before);
     }
 
@@ -237,17 +243,18 @@ class GetMissionHomeApiIntegrationTest extends MySqlIntegrationTestSupport {
         Data data = data(code, MissionActivationStatus.ACTIVE, false, false);
         var before = snapshot();
         request(data.user(), data.mission().getId()).andExpect(status().isOk())
-                .andExpect(jsonPath("$.remainingReward").isMap())
-                .andExpect(jsonPath("$.remainingReward.arCharacter").value(nullValue()))
-                .andExpect(jsonPath("$.remainingReward.point").value(nullValue()))
-                .andExpect(jsonPath("$.remainingReward.coupon").value(nullValue()));
+                .andExpect(jsonPath("$.reward").isMap())
+                .andExpect(jsonPath("$.reward.arCharacter").value(nullValue()))
+                .andExpect(jsonPath("$.reward.point").value(nullValue()))
+                .andExpect(jsonPath("$.reward.coupon").value(nullValue()));
         assertThat(snapshot()).isEqualTo(before);
     }
 
     @Test
-    void 진행도가_없거나_진행중이거나_완료여도_지급상태만_사용한다() throws Exception {
+    void 진행도가_완료일때만_완료이고_보상은_지급상태만_사용한다() throws Exception {
         Data data = data(MissionTypeCode.CULTURE, MissionActivationStatus.ACTIVE, true, false);
         String body = request(data.user(), data.mission().getId()).andReturn().getResponse().getContentAsString();
+        assertThat((Boolean) JsonPath.read(body, "$.isCompleted")).isFalse();
         CultureMission detail = entityManager.find(CultureMission.class, data.mission().getId());
         var progress = CultureMissionProgress.builder().cultureMission(detail).user(data.user())
                 .missionStatus(MissionProgressStatus.IN_PROGRESS).currentQuizIndex(1).correctCount(0).build();
@@ -258,7 +265,9 @@ class GetMissionHomeApiIntegrationTest extends MySqlIntegrationTestSupport {
         entityManager.find(CultureMissionProgress.class, progress.getId())
                 .complete(java.time.LocalDateTime.of(2026, 10, 15, 12, 0));
         before = snapshot();
-        assertThat(request(data.user(), data.mission().getId()).andReturn().getResponse().getContentAsString()).isEqualTo(body);
+        request(data.user(), data.mission().getId()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.isCompleted").value(true))
+                .andExpect(jsonPath("$.reward.arCharacter.isReceived").value(false));
         assertThat(snapshot()).isEqualTo(before);
     }
 

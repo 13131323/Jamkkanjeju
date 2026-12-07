@@ -34,6 +34,9 @@ import tools.jackson.databind.json.JsonMapper;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 public class AgentLocationSyncService {
+    private static final String RESTAURANT_CATEGORY = "음식";
+    private static final long MAX_RESTAURANT_LOCATIONS = 30;
+
     private final LocationSyncExecutionRepository executions;
     private final LocationRepository locations;
     private final TreasureMissionRepository treasures;
@@ -59,13 +62,15 @@ public class AgentLocationSyncService {
         }
 
         List<Long> deleteIds = request.deleteLocations().stream().map(SyncLocationsRequest.DeletedLocation::locationId).sorted().toList();
+        List<Location> deleteTargets = deleteIds.isEmpty() ? List.of() : locations.findAllLockedByIds(deleteIds);
         if (!deleteIds.isEmpty()) {
-            var current = locations.findAllLockedByIds(deleteIds).stream().collect(Collectors.toMap(Location::getId, Location::getContentId));
+            var current = deleteTargets.stream().collect(Collectors.toMap(Location::getId, Location::getContentId));
             if (current.size() != deleteIds.size() || request.deleteLocations().stream()
                     .anyMatch(row -> !Objects.equals(current.get(row.locationId()), row.contentId()))) throw conflict();
         }
         List<Long> addIds = request.addLocations().stream().map(SyncLocationsRequest.AddedLocation::contentId).sorted().toList();
         if (!addIds.isEmpty() && !locations.findAllByContentIdIn(addIds).isEmpty()) throw conflict();
+        validateRestaurantLimit(request, deleteTargets);
 
         try {
             if (!deleteIds.isEmpty()) cleanMissions(deleteIds);
@@ -82,6 +87,16 @@ public class AgentLocationSyncService {
             return SyncLocationsResponse.from(saved);
         } catch (DataIntegrityViolationException exception) {
             throw conflict();
+        }
+    }
+
+    /** 음식 장소를 추가하는 계획만 검사한다. 반영 후 음식 장소 수가 상한을 넘으면 전체를 거절한다. */
+    private void validateRestaurantLimit(SyncLocationsRequest request, List<Location> deleteTargets) {
+        long added = request.addLocations().stream().filter(row -> RESTAURANT_CATEGORY.equals(row.category())).count();
+        if (added == 0) return;
+        long deleted = deleteTargets.stream().filter(location -> RESTAURANT_CATEGORY.equals(location.getCategory())).count();
+        if (locations.countByCategory(RESTAURANT_CATEGORY) - deleted + added > MAX_RESTAURANT_LOCATIONS) {
+            throw new BusinessException(AgentErrorCode.RESTAURANT_LOCATION_LIMIT_EXCEEDED);
         }
     }
 

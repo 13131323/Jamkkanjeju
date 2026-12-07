@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, View } from 'react-native';
+import { AppState, BackHandler, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import WebView from 'react-native-webview';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { resolveWebViewUrl } from '@/config/webUrl';
@@ -33,7 +34,7 @@ export function HomeWebView() {
   const canGoBackRef = useRef(false);
   // web이 지금 띄우고 있는 주소. 첫 onNavigationStateChange 전에는 모른다(홈 리셋 전략이 읽는다)
   const currentUrlRef = useRef<string | null>(null);
-  const { onMessage, shareContent, closeShareSheet } = useHomeBridge(webViewRef);
+  const { onMessage, shareContent, closeShareSheet, notifyHardwareBack } = useHomeBridge(webViewRef);
   const insets = useSafeAreaInsets();
   // 키보드가 덮는 높이. 이 화면은 web이 그리므로 WebView를 줄여서 알린다(아래 렌더 주석)
   const keyboardInset = useKeyboardInset();
@@ -78,6 +79,27 @@ export function HomeWebView() {
     canGoBackRef.current = false;
     recovery.recreate();
   }, [homeResetToken, webEntryUrl, recovery]);
+
+  /**
+   * 안드로이드 하드웨어 뒤로가기. 홈 화면이 보일 때만 붙는다(미션 화면 등 위에 쌓인 화면은 각자 처리한다).
+   *
+   * 앱이 직접 처리하지 않고 web에 넘긴다. web이 열린 모달을 닫거나 이전 화면으로 가고, 홈(/)에서는
+   * 앱 종료 확인 모달을 띄운다 — 앱은 그 모달의 "예"(EXIT_APP)로만 종료된다.
+   * web이 아직 준비되지 않았으면 WebView 히스토리만 되돌리고, 되돌릴 곳이 없어도 앱을 끄지 않는다.
+   * 오류 화면에서는 web이 없으므로 기본 동작(앱 종료)에 맡긴다.
+   */
+  const isShowingErrorScreen = hasLoadError || recovery.hasGivenUp;
+  useFocusEffect(
+    useCallback(() => {
+      const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+        if (isShowingErrorScreen) return false;
+        if (notifyHardwareBack(canGoBackRef.current)) return true;
+        if (canGoBackRef.current) webViewRef.current?.goBack();
+        return true;
+      });
+      return () => subscription.remove();
+    }, [isShowingErrorScreen, notifyHardwareBack]),
+  );
 
   // bottom은 루트 레이아웃이 네이티브에서 이미 먹였다(WEBVIEW_BOTTOM_INSET 주석 참고).
   // 상단만 web이 직접 처리한다. insets.top을 그대로 쓰지 않는 이유는 webViewTopInset 주석 참고 —

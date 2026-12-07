@@ -10,6 +10,7 @@ import com.jamkkanjeju.server.domain.cooperativemission.dto.SaveCooperativeMissi
 import com.jamkkanjeju.server.domain.cooperativemission.dto.SaveCooperativeMissionRoleAssignmentRequest;
 import com.jamkkanjeju.server.domain.cooperativemission.dto.SaveCooperativeMissionRoleProgressRequest;
 import com.jamkkanjeju.server.domain.cooperativemission.dto.SaveCooperativeMissionRoleProgressResponse;
+import com.jamkkanjeju.server.domain.cooperativemission.dto.StartCooperativeMissionLocationRequest;
 import com.jamkkanjeju.server.domain.cooperativemission.dto.StartCooperativeMissionResponse;
 import com.jamkkanjeju.server.domain.cooperativemission.service.CooperativeMissionService;
 import com.jamkkanjeju.server.domain.cooperativemission.service.CooperativeMissionStatusService;
@@ -59,9 +60,10 @@ public class CooperativeMissionController {
     @PostMapping("/{missionId}/progress")
     public ResponseEntity<StartCooperativeMissionResponse> startCooperativeMission(
             @AuthenticationPrincipal AuthUser authUser,
-            @PathVariable Long missionId) {
+            @PathVariable Long missionId,
+            @Valid @ParameterObject @ModelAttribute StartCooperativeMissionLocationRequest location) {
         StartCooperativeMissionResponse response = cooperativeMissionService
-                .startCooperativeMission(authUser.userId(), missionId);
+                .startCooperativeMission(authUser.userId(), missionId, location);
         // 새 팀을 만들었으면 201, 기존 팀을 이어가면 200으로 응답한다.
         return ResponseEntity.status(response.created() ? HttpStatus.CREATED : HttpStatus.OK).body(response);
     }
@@ -73,7 +75,7 @@ public class CooperativeMissionController {
             @AuthenticationPrincipal AuthUser authUser,
             @Valid @RequestBody JoinCooperativeMissionRequest request) {
         JoinCooperativeMissionResponse response = cooperativeMissionService
-                .joinCooperativeMission(authUser.userId(), request.teamToken());
+                .joinCooperativeMission(authUser.userId(), request);
         // 새 참가자를 만들었으면 201, 기존 참가자 정보를 반환하면 200으로 응답한다.
         return ResponseEntity.status(response.created() ? HttpStatus.CREATED : HttpStatus.OK).body(response);
     }

@@ -6,16 +6,15 @@
  */
 
 /** 보물 좌표 기준, 카메라를 켤 수 있게 되는 반경(m). step1 모달이 열리는 경계이기도 하다 */
-export const TREASURE_ENTER_RADIUS_METERS = 500;
+export const TREASURE_ENTER_RADIUS_METERS = 10;
 
 /**
  * step1 모달이 열린 채 유지되는 반경(m).
  *
- * 진입(500m)과 이탈(1km)을 다른 값으로 두는 이유: 같은 값이면 경계에서 GPS가 몇 m씩
- * 흔들릴 때마다 모달이 깜빡인다. prompt §9 "반경 1km까진 모달 open 유지"가 그대로
- * 히스테리시스 역할을 한다.
+ * 진입(10m)과 이탈(25m)을 다른 값으로 두는 이유: 같은 값이면 경계에서 GPS가 몇 m씩
+ * 흔들릴 때마다 모달이 깜빡인다. 폰 GPS 오차(실외 5~15m)보다 크게 잡아 히스테리시스 역할을 한다.
  */
-export const TREASURE_KEEP_RADIUS_METERS = 1000;
+export const TREASURE_KEEP_RADIUS_METERS = 25;
 
 /** 한 미션에서 찾아야 하는 보물 개수. step0 진행도("n/3")의 분모 */
 export const TREASURE_TARGET_COUNT = 3;

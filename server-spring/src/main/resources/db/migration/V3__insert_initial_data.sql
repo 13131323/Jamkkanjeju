@@ -37,7 +37,7 @@ VALUES
 INSERT INTO `user`
     (`id`, `onboarding_result_id`, `nickname`, `email`, `password_hash`, `role`, `status`, `guestbook_last_checked_at`)
 VALUES
-    -- 관리자 로그인: admin / 12345678. V3의 일반 사용자 2·3번과 구분한다.
+    -- 관리자 로그인: admin / 12345678. 아래 목업의 일반 사용자 2·3번과 구분한다.
     (1, 1, '관리자', 'admin',
      '$2a$10$eNyb24hpIhLpbPcjjnQztuZ/YjBQlWtpSs9bagWM0EPIo30b5guFG', 'ADMIN', 'ACTIVE', CURRENT_TIMESTAMP(6));
 
@@ -295,3 +295,138 @@ VALUES
     ('수확지기',
      '귤나무의 열매를 거두는 마지막 역할입니다. 제주 사람들의 손길이 느껴지는 장소, 오래된 감귤 농장 흔적, 수확의 기억이 담긴 공간을 찾아 기록하세요. 귤나무는 사람의 손길이 닿아야 비로소 완성됩니다.',
      '["감귤 농장", "귤 창고", "수확 도구", "오래된 과수원"]');
+
+
+-- =====================================================================
+-- 목업 데이터
+-- =====================================================================
+
+-- V2__insert_location.sql로 넣은 장소를 기준으로 미션·쿠폰·방명록 테스트 데이터를 만든다.
+-- 장소는 content_id를 하드코딩하지 않고 분류별 content_id 오름차순 순번으로 고른다.
+-- 장소 마이그레이션을 다시 생성해도 이 파일은 수정 없이 동작한다.
+--   보물찾기 미션 10개: 문화관광·체험관광·레저스포츠 1~10번째 장소
+--   협동 미션 10개: 문화관광·체험관광·레저스포츠 11~20번째 장소
+--   쿠폰 20개: 음식 1~20번째 장소. 보물찾기 1~10번에 쿠폰 1~10, 협동 1~10번에 쿠폰 11~20을 보상으로 연결한다.
+--   방명록 20개: 전체 장소 1~20번째에 사용자 1~3번이 번갈아 방문·작성한다.
+
+-- ---------------------------------------------------------------------
+-- 사용자
+-- ---------------------------------------------------------------------
+
+-- 1번 사용자에게 온보딩 결과(제주 사진작가)를 배정해 홈의 characterImgUrl을 확인할 수 있게 한다.
+UPDATE `user`
+SET `onboarding_result_id` = (SELECT `id` FROM `onboarding_result` WHERE `user_type` = '제주 사진작가' ORDER BY `id` LIMIT 1)
+WHERE `id` = 1;
+
+-- 방명록 작성자로 쓰는 사용자. 비밀번호는 1번 사용자와 같다.
+INSERT INTO `user`
+    (`id`, `onboarding_result_id`, `nickname`, `email`, `password_hash`, `role`, `status`, `guestbook_last_checked_at`)
+VALUES
+    (2, 2, '함께 걷는 친구', '22345678@gmail.com',
+     '$2a$10$LpoZ46Wmj9cManptR.Vm4ORf63v6jMhsOku..H8TkD3swRmBKwacK', 'USER', 'ACTIVE', CURRENT_TIMESTAMP(6)),
+    (3, 3, '바다 보는 여행자', '32345678@gmail.com',
+     '$2a$10$LpoZ46Wmj9cManptR.Vm4ORf63v6jMhsOku..H8TkD3swRmBKwacK', 'USER', 'ACTIVE', CURRENT_TIMESTAMP(6));
+
+-- ---------------------------------------------------------------------
+-- 음식점 쿠폰 20개
+-- ---------------------------------------------------------------------
+
+INSERT INTO `coupon` (`id`, `location_id`, `coupon_price`)
+SELECT r.rn, r.id, ELT(MOD(r.rn - 1, 3) + 1, 1000, 2000, 3000)
+FROM (SELECT `id`, ROW_NUMBER() OVER (ORDER BY `content_id`) AS rn
+      FROM `location`
+      WHERE `category` = '음식') r
+WHERE r.rn <= 20;
+
+-- ---------------------------------------------------------------------
+-- 보물찾기 미션 10개, 협동 미션 10개
+-- ---------------------------------------------------------------------
+
+-- 문화 미션 다음 번호부터 보물찾기(+1~10), 협동(+11~20) 공통 MISSION ID를 배정한다.
+SET @mission_base_id = (SELECT MAX(`id`) FROM `mission`);
+
+INSERT INTO `mission` (`id`, `mission_type_id`)
+SELECT @mission_base_id + t.rn,
+       (SELECT `id` FROM `mission_type` WHERE `type` = IF(t.rn <= 10, 'TREASURE', 'COOPERATIVE'))
+FROM (SELECT ROW_NUMBER() OVER (ORDER BY `content_id`) AS rn
+      FROM `location`
+      WHERE `category` IN ('문화관광', '체험관광', '레저스포츠')) t
+WHERE t.rn <= 20;
+
+INSERT INTO `treasure_mission` (`mission_id`, `location_id`, `item_total_count`, `status`, `ar_character_id`, `point`, `coupon_id`)
+SELECT @mission_base_id + t.rn, t.id, 3, 'ACTIVE',
+       (SELECT `id` FROM `ar_character` WHERE `name` = '돌담이'), 100, t.rn
+FROM (SELECT `id`, ROW_NUMBER() OVER (ORDER BY `content_id`) AS rn
+      FROM `location`
+      WHERE `category` IN ('문화관광', '체험관광', '레저스포츠')) t
+WHERE t.rn <= 10;
+
+INSERT INTO `cooperative_mission` (`mission_id`, `location_id`, `status`, `ar_character_id`, `point`, `coupon_id`)
+SELECT @mission_base_id + t.rn, t.id, 'ACTIVE',
+       (SELECT `id` FROM `ar_character` WHERE `name` = '감귤이'), 200, t.rn
+FROM (SELECT `id`, ROW_NUMBER() OVER (ORDER BY `content_id`) AS rn
+      FROM `location`
+      WHERE `category` IN ('문화관광', '체험관광', '레저스포츠')) t
+WHERE t.rn BETWEEN 11 AND 20;
+
+-- ---------------------------------------------------------------------
+-- 문화 미션 진행
+-- ---------------------------------------------------------------------
+
+-- 1번 사용자: 문화 1~10번을 각각 3문제 중 1개만 맞히고 완료한 기록.
+INSERT INTO `culture_mission_progress`
+    (`id`, `culture_mission_id`, `user_id`, `mission_status`, `current_quiz_index`, `correct_count`, `last_completed_at`)
+SELECT cm.`mission_id`, cm.`mission_id`, 1, 'COMPLETED', MAX(q.`quiz_index`), 1, CURRENT_TIMESTAMP
+FROM `culture_mission` cm
+JOIN `culture_mission_quiz` q ON q.`culture_mission_id` = cm.`mission_id`
+WHERE cm.`mission_id` BETWEEN 1 AND 10
+GROUP BY cm.`mission_id`;
+
+-- 현재 보상 지급 방식과 동일하게 미션별 캐릭터 획득 기록을 남긴다.
+INSERT INTO `acquired_ar_character` (`ar_character_id`, `user_id`, `mission_id`)
+SELECT `ar_character_id`, 1, `mission_id`
+FROM `culture_mission`
+WHERE `mission_id` BETWEEN 1 AND 10 AND `ar_character_id` IS NOT NULL;
+
+-- 정답 1개에 해당하는 첫 번째 보상(AR 캐릭터)만 지급한 상태다.
+INSERT INTO `mission_reward_status`
+    (`mission_id`, `user_id`, `ar_character_reward_granted`, `point_reward_granted`, `coupon_reward_granted`)
+SELECT `mission_id`, 1, TRUE, FALSE, FALSE
+FROM `culture_mission`
+WHERE `mission_id` BETWEEN 1 AND 10;
+
+-- ---------------------------------------------------------------------
+-- 방문 기록과 장소 방명록 20개
+-- ---------------------------------------------------------------------
+
+-- 전체 장소 1~20번째. 사용자 1·2·3번이 번갈아 방문하며, 방문 기록 ID와 방명록 ID는 순번과 같다.
+INSERT INTO `visited_location` (`id`, `user_id`, `location_id`, `last_visited_at`)
+SELECT g.rn, MOD(g.rn - 1, 3) + 1, g.id,
+       TIMESTAMP(DATE_ADD('2026-10-01', INTERVAL g.rn - 1 DAY), '11:00:00')
+FROM (SELECT `id`, ROW_NUMBER() OVER (ORDER BY `content_id`) AS rn FROM `location`) g
+WHERE g.rn <= 20;
+
+INSERT INTO `guestbook`
+    (`id`, `user_id`, `visited_at`, `content_img_url`, `content_writing`, `content_audio_url`, `audio_title`,
+     `content_weather`, `content_temperature_celsius`, `content_color_code`, `saved_at`, `status`)
+SELECT g.rn, MOD(g.rn - 1, 3) + 1, DATE_ADD('2026-10-01', INTERVAL g.rn - 1 DAY),
+       'https://jamkkanjejustorage.blob.core.windows.net/jamkkanjeju/guestbooke_test/test_image.png',
+       LEFT(CONCAT(g.title, ELT(MOD(g.rn - 1, 5) + 1,
+               '에 다녀왔다. 생각보다 훨씬 좋았다!',
+               '에서 천천히 쉬어 갔다.',
+               ' 근처를 걸으며 사진을 많이 남겼다.',
+               ', 다음에 또 오고 싶은 곳이다.',
+               '에서 제주 바람을 실컷 맞았다.')), 500),
+       NULL, NULL,
+       ELT(MOD(g.rn - 1, 4) + 1, '맑음', '흐림', '바람', '비'),
+       15.0 + MOD(g.rn, 10),
+       ELT(MOD(g.rn - 1, 5) + 1, '#4FC3F7', '#A5D6A7', '#FFB74D', '#FF8A65', '#90A4AE'),
+       TIMESTAMP(DATE_ADD('2026-10-01', INTERVAL g.rn - 1 DAY), '12:00:00'),
+       'ACTIVE'
+FROM (SELECT `title`, ROW_NUMBER() OVER (ORDER BY `content_id`) AS rn FROM `location`) g
+WHERE g.rn <= 20;
+
+INSERT INTO `location_guestbook` (`guestbook_id`, `visited_location_id`, `mission_id`)
+SELECT `id`, `id`, NULL
+FROM `visited_location`
+WHERE `id` BETWEEN 1 AND 20;

@@ -138,25 +138,22 @@ class SaveTreasureMissionProgressApiIntegrationTest extends MySqlIntegrationTest
     }
 
     @Test
-    void 완료후_같은ID로_재시작해도_보상이력은_유지되고_다시지급하지_않는다() throws Exception {
+    void 완료후_시작요청은_409이고_보상이력과_완료상태를_유지한다() throws Exception {
         Data d = data(3, 1);
         reload();
         for (int index = 1; index <= 3; index++) save(d, index).andExpect(status().isOk());
         reload();
         var before = rewardSnapshot(d);
+        var completedAt = progress(d).getCompletedAt();
+        // 장소 반경 검사보다 완료 확인이 먼저이지만, 실제 요청과 같게 요청 좌표(10, 10)의 장소를 미션에 연결한다.
+        jdbc.update("update treasure_mission set location_id=? where mission_id=?", d.location().getId(), d.mission().getMissionId());
         mvc.perform(post("/api/v2/treasure-missions/{id}/progress", d.mission().getMissionId())
                         .header("Authorization", bearer(d.user())).param("latitude", "10").param("longitude", "10"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.treasureMissionProgressId").value(d.progress().getId()))
-                .andExpect(jsonPath("$.treasureItems[*].isFound").value(org.hamcrest.Matchers.contains(false, false, false)));
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TREASURE_MISSION_ALREADY_COMPLETED"));
         reload();
-        assertThat(progress(d).getFoundItemCount()).isZero();
-        assertThat(progress(d).getCompletedAt()).isNull();
-        for (int index = 1; index <= 3; index++) {
-            save(d, index).andExpect(status().isOk()).andExpect(jsonPath("$.reward").value(
-                    org.hamcrest.Matchers.allOf(org.hamcrest.Matchers.hasEntry("arCharacter", null),
-                            org.hamcrest.Matchers.hasEntry("point", null), org.hamcrest.Matchers.hasEntry("coupon", null))));
-        }
-        reload();
+        assertThat(progress(d).getMissionStatus()).isEqualTo(MissionProgressStatus.COMPLETED);
+        assertThat(progress(d).getFoundItemCount()).isEqualTo(3);
+        assertThat(progress(d).getCompletedAt()).isEqualTo(completedAt);
         assertThat(rewardSnapshot(d)).isEqualTo(before);
     }
 

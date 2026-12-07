@@ -124,6 +124,12 @@ export function mergeGrantedRewards(
   };
 }
 
+/** 시작·이어하기에서 사용자가 미션 장소의 인증 반경 밖이면 서버가 내려주는 에러코드 */
+export const TREASURE_LOCATION_NOT_VISITED = 'TREASURE_LOCATION_NOT_VISITED';
+
+/** 장소 반경 밖에서 시작하려 할 때 띄우는 토스트 문구 */
+export const TREASURE_LOCATION_NOT_VISITED_MESSAGE = '장소에 방문해야 보물찾기를 시작할 수 있습니다';
+
 /** 서버가 진행도 저장/중단에서 내려주는 도메인 에러코드 */
 export const TREASURE_PROGRESS_ERROR_CODE = {
   /** 진행 중인 진행도가 없다 — 이미 완료됐거나 다른 기기에서 끝난 경우 */
@@ -238,17 +244,19 @@ export function toPlaceSummary(description: string | null | undefined, maxLength
  * 보상 이름. 획득 모달의 "보물을 찾아 **{}**를(을) 획득했습니다."에 들어간다.
  *
  * 이 모달은 진행도를 저장하기 **전에** 뜨므로 지급 응답(grantedReward)이 아직 없다. 그래서
- * 미션 홈의 "아직 지급되지 않은 보상"(remainingReward)을 읽는다 — 이름·금액이 거기 이미 있다.
+ * 미션 홈의 보상(reward)을 읽는다 — 이름·금액이 거기 이미 있다.
  * 값이 비어 있으면 종류만 말한다(디자인의 "AR 캐릭터 보물이"에서 이름만 빠진 형태다).
  */
-export function resolveTreasureRewardLabel(treasureType: TreasureType | null, reward: GeneratedApi.RemainingRewardResponse | GeneratedApi.GrantedRewardResponse | null | undefined): string {
+export function resolveTreasureRewardLabel(treasureType: TreasureType | null, reward: GeneratedApi.FullRewardDetailResponse | GeneratedApi.GrantedRewardResponse | null | undefined): string {
   if (treasureType === TREASURE_TYPE.CHARACTER) {
     const name = reward?.arCharacter?.name;
     return name ? `AR 캐릭터 ${name}` : 'AR 캐릭터';
   }
   if (treasureType === TREASURE_TYPE.POINT) {
+    // 미션 홈의 포인트는 { amount, isReceived }, 지급 응답의 포인트는 숫자다
     const point = reward?.point;
-    return typeof point === 'number' ? `${point.toLocaleString('ko-KR')}포인트` : '포인트';
+    const amount = typeof point === 'number' ? point : point?.amount;
+    return typeof amount === 'number' ? `${amount.toLocaleString('ko-KR')}포인트` : '포인트';
   }
   if (treasureType === TREASURE_TYPE.COUPON) {
     const price = reward?.coupon?.couponPrice;
@@ -301,7 +309,7 @@ export type TreasureStartOutcome = 'play' | 'already-complete' | 'finished';
  *
  * @param photoOnly `?start=photo` — 이미 끝낸 미션에 **일부러** 사진만 찍으러 들어온 경로다
  *   (intro의 완료 화면 "보물이랑 사진찍기"). 이때 COMPLETED는 정상이라 되돌려 보내면 안 된다.
- * @param isIntroComplete 인트로가 이 미션을 완료로 보는지 — `isRewardExhausted(remainingReward)`.
+ * @param isIntroComplete 인트로가 이 미션을 완료로 보는지 — 미션 홈의 `isCompleted`.
  *   두 화면이 **같은 함수**를 읽어야 판정이 갈리지 않는다(@packages/shared의 completion.ts).
  */
 export function resolveTreasureStartOutcome(missionProgressStatus: string, photoOnly: boolean, isIntroComplete: boolean): TreasureStartOutcome {

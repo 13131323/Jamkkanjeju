@@ -52,7 +52,7 @@ export const TREASURE_PLACE_FALLBACK = {
  * 반경 UI만 안 뜨는 상태가 된다.
  *
  * 이 값이 true면 아래 거리 목록을 따라 좌표가 자동으로 가까워지므로, 반경 밖에서 접근 안내 토스트가
- * 뜨는 상태 → 반경(500m) 진입 → 토스트가 사라지고 step1 시트가 올라오는 전환을 눈으로 확인할 수 있다.
+ * 뜨는 상태 → 반경(10m) 진입 → 토스트가 사라지고 step1 시트가 올라오는 전환을 눈으로 확인할 수 있다.
  *
  * 다가갈 대상은 이제 **서버가 내려준 실제 보물**이다 — 좌표가 진행도마다 달라지므로 목표를 상수로
  * 못 박을 수 없고, resolveApproachTarget(utils/treasureApproachSimulation.ts)이 응답을 받은 뒤에
@@ -64,15 +64,15 @@ export const TREASURE_PLACE_FALLBACK = {
 /**
  * 시뮬레이션이 거쳐 가는 "가장 가까운 보물까지의 거리"(m).
  *
- * 반경(TREASURE_ENTER_RADIUS_METERS = 500) **훨씬 밖에서** 시작한다. 예전에는 600에서 시작해
+ * 반경(TREASURE_ENTER_RADIUS_METERS = 10) **훨씬 밖에서** 시작한다. 예전에는 600에서 시작해
  * 반경까지 한 칸(3.2초)이었는데, 그 사이에 장소명·장소 한 줄 소개를 읽을 시간이 없었고 접근
  * 안내 토스트가 시트와 겹쳐 보였다. 반경 밖 구간을 여러 칸으로 늘려 "도착하기 전"의 화면을
  * 충분히 확인할 수 있게 한다.
  *
- * 경계값(500)을 정확히 밟고 그 뒤로도 여러 단계를 두는 이유: 500m 진입에서 시트가 열리고,
+ * 경계값(10)을 정확히 밟고 그 뒤로도 여러 단계를 두는 이유: 10m 진입에서 시트가 열리고,
  * 더 가까워져도 시트가 닫히거나 다시 열리지 않아야 한다(resolveSheetVisibility의 히스테리시스).
  */
-export const TREASURE_DEV_APPROACH_DISTANCES = [1500, 1200, 900, 700, 600, 500, 400, 300, 200, 100, 30] as const;
+export const TREASURE_DEV_APPROACH_DISTANCES = [300, 200, 120, 80, 50, 30, 20, 10, 6, 3] as const;
 
 /**
  * 한 거리에 머무는 시간(ms).

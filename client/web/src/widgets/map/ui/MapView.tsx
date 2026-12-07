@@ -6,6 +6,7 @@ import { GuestbookWriteButton } from '@entities/guestbook';
 import { useDisplayLocation } from '@entities/location';
 import { PlaceFilterChips, useFilterState } from '@features/place-filter';
 import { JEJU_CENTER, type Coordinates } from '@shared/config/geo';
+import { Toast } from '@shared/ui/Toast';
 import { GuestbookDetailModal } from '@widgets/guestbook-feed';
 import { NavMenuButton } from '@widgets/nav-menu';
 import { useNormalizedRoadGuestbook } from '../model/buildNormalizedRoadGuestbook';
@@ -18,6 +19,7 @@ import { useGuestbookMarkers } from '../model/useGuestbookMarkers';
 import { useKakaoMap } from '../model/useKakaoMap';
 import { useMapBounds } from '../model/useMapBounds';
 import { useMapFollow } from '../model/useMapFollow';
+import { useAdminLongPressRelocate } from '../model/useAdminLongPressRelocate';
 import { useDismissOnMapGesture } from '../model/useDismissOnMapGesture';
 import { useMapModal } from '../model/useMapModal';
 import { TREASURE_MODE_INITIAL_LEVEL, useMapZoomTier } from '../model/useMapZoomTier';
@@ -31,6 +33,7 @@ import { CouponModalCard } from './CouponModalCard';
 import { FilteredMissionModalCard } from './FilteredMissionModalCard';
 import { PlaceModalCard } from './PlaceModalCard';
 import { LocationCouponModal } from './LocationCouponModal';
+import { useBackDismiss } from '@shared/lib/backNavigation';
 
 export function MapView({ isMenuOpen, onOpenMenu }: { isMenuOpen: boolean; onOpenMenu: () => void }) {
   const router = useRouter();
@@ -97,6 +100,13 @@ export function MapView({ isMenuOpen, onOpenMenu }: { isMenuOpen: boolean; onOpe
     closeModal();
   }, [isCouponSheetOpen, closeModal]);
   useDismissOnMapGesture(map, modal !== null, dismissSheet);
+  // 하드웨어 뒤로가기도 지도 탭과 같이 열린 시트를 닫는다(쿠폰 시트는 먼저 접는다)
+  useBackDismiss(dismissSheet, modal !== null);
+
+  // 관리자 계정 전용: 빈 구역을 3초 누르면 그 지점이 지금 위치가 된다(앱이 이동량을 바꾼다)
+  const [adminRelocatedToastId, setAdminRelocatedToastId] = useState<number | null>(null);
+  const showAdminRelocatedToast = useCallback(() => setAdminRelocatedToastId(Date.now()), []);
+  useAdminLongPressRelocate(map, containerRef, showAdminRelocatedToast);
 
   // 쿠폰 사용처를 마커로 찍고 지도를 그 자리로 옮긴다. 시트만 열고 지도는 사용자 위치에 남아 있으면
   // "어디로 가라는 건지"가 화면에 없다.
@@ -284,6 +294,7 @@ export function MapView({ isMenuOpen, onOpenMenu }: { isMenuOpen: boolean; onOpe
           onUsed={closeModal}
         />
       )}
+      {adminRelocatedToastId !== null && <Toast key={adminRelocatedToastId} message="관리자 위치를 이 지점으로 옮겼어요" onDone={() => setAdminRelocatedToastId(null)} />}
     </div>
   );
 }

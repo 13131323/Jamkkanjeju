@@ -173,7 +173,7 @@ function ResultListItem({ item, noDivider, onClick }: { item: SearchResultPlace;
         <span className="text-label-md text-warm-neutral-900 truncate font-medium">{item.name}</span>
         <div className="flex min-w-0 gap-1">
           <span className="bg-warm-neutral-50 text-label-sm text-warm-neutral-600 shrink-0 rounded-sm px-2 py-0.5 whitespace-nowrap">{item.categoryLabel}</span>
-          {item.mission && <span title={item.mission.missionTitle} className="bg-tertiary-100 text-label-sm text-tertiary-800 truncate rounded-sm px-2 py-0.5">{item.mission.missionType === 'TREASURE' ? '보물찾기' : '협동미션'} · {item.mission.missionTitle}</span>}
+          {item.mission && <span title={item.mission.missionTitle} className="bg-tertiary-100 text-label-sm text-tertiary-800 truncate rounded-sm px-2 py-0.5">{item.mission.missionType === 'TREASURE' ? '보물찾기' : '협동미션'}</span>}
         </div>
       </div>
       <span className="text-label-md text-warm-neutral-600 ml-auto shrink-0 font-normal">{item.distanceLabel}</span>

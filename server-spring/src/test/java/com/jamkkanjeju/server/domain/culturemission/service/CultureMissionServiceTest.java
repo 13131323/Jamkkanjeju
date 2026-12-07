@@ -184,32 +184,26 @@ class CultureMissionServiceTest {
     }
 
     @Test
-    void 완료했으면_같은_진행도를_초기화하고_마지막_완료_시각은_유지하며_새로_저장하지_않는다() {
+    void 완료했으면_409이고_진행도를_초기화하거나_새로_저장하지_않는다() {
         CultureMissionProgress completed = progress(7L, user, activeMission,
                 MissionProgressStatus.COMPLETED, 3, 3, LAST_COMPLETED_AT);
         givenProgress(Optional.of(completed));
-        givenQuizzes();
 
-        StartCultureMissionResponse response = cultureMissionService.startCultureMission(USER_ID, MISSION_ID);
-
-        assertThat(response.cultureMissionProgressId()).isEqualTo(7L);
-        assertThat(response.currentQuizNumber()).isEqualTo(1);
-        assertThat(completed.getMissionStatus()).isEqualTo(MissionProgressStatus.IN_PROGRESS);
-        assertThat(completed.getCurrentQuizIndex()).isEqualTo(1);
-        assertThat(completed.getCorrectCount()).isZero();
+        assertThatThrownBy(() -> cultureMissionService.startCultureMission(USER_ID, MISSION_ID))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode()).isEqualTo(CultureMissionErrorCode.CULTURE_MISSION_ALREADY_COMPLETED));
+        assertThat(completed.getMissionStatus()).isEqualTo(MissionProgressStatus.COMPLETED);
+        assertThat(completed.getCurrentQuizIndex()).isEqualTo(3);
+        assertThat(completed.getCorrectCount()).isEqualTo(3);
         assertThat(completed.getLastCompletedAt()).isEqualTo(LAST_COMPLETED_AT);
         verify(cultureMissionProgressRepository, never()).save(any());
     }
 
     @Test
-    void 이어하기와_재시작의_생성_여부는_false다() {
+    void 이어하기의_생성_여부는_false다() {
         givenProgress(Optional.of(progress(7L, user, activeMission,
                 MissionProgressStatus.IN_PROGRESS, 2, 1, null)));
         givenQuizzes();
-        assertThat(cultureMissionService.startCultureMission(USER_ID, MISSION_ID).created()).isFalse();
-
-        givenProgress(Optional.of(progress(8L, user, activeMission,
-                MissionProgressStatus.COMPLETED, 3, 3, LAST_COMPLETED_AT)));
         assertThat(cultureMissionService.startCultureMission(USER_ID, MISSION_ID).created()).isFalse();
     }
 

@@ -35,6 +35,11 @@ export const ERROR_CODE = {
   INVALID_INVITE_TOKEN: 'INVALID_INVITE_TOKEN',
   COOPERATIVE_MISSION_FULL: 'COOPERATIVE_MISSION_FULL',
   COOPERATIVE_MISSION_JOIN_CLOSED: 'COOPERATIVE_MISSION_JOIN_CLOSED',
+  /** 처음 합류하는 사용자가 미션 장소의 인증 반경 밖이다 */
+  COOPERATIVE_JOIN_LOCATION_NOT_VISITED: 'COOPERATIVE_JOIN_LOCATION_NOT_VISITED',
+  // 시작·이어하기(POST /cooperative-missions/{missionId}/progress)
+  /** 미션 장소의 인증 반경 밖에서 시작·이어하기를 요청했다 */
+  COOPERATIVE_LOCATION_NOT_VISITED: 'COOPERATIVE_LOCATION_NOT_VISITED',
 } as const;
 
 export type ErrorCode = (typeof ERROR_CODE)[keyof typeof ERROR_CODE];
@@ -63,6 +68,8 @@ export const ERROR_MESSAGE: Record<ErrorCode, string> = {
   [ERROR_CODE.INVALID_INVITE_TOKEN]: '초대 링크가 만료되었거나 잘못된 링크예요.',
   [ERROR_CODE.COOPERATIVE_MISSION_FULL]: '정원이 초과되었어요.',
   [ERROR_CODE.COOPERATIVE_MISSION_JOIN_CLOSED]: '이미 시작한 미션이라 참여할 수 없어요.',
+  [ERROR_CODE.COOPERATIVE_JOIN_LOCATION_NOT_VISITED]: '장소에 방문해야 협동 미션에 참여할 수 있습니다',
+  [ERROR_CODE.COOPERATIVE_LOCATION_NOT_VISITED]: '장소에 방문해야 협동 미션을 시작할 수 있습니다',
 };
 
 /** 서버가 에러 바디를 내려줄 때의 최소 형태 */

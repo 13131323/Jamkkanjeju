@@ -178,6 +178,19 @@ export const WebToAppMessageSchema = z.discriminatedUnion('type', [
   }),
 
   z.object({
+    /**
+     * 관리자 계정이 지도를 길게 눌러 고른 지점. 앱은 현재 실제 위치가 이 지점으로 보이도록
+     * 관리자 이동량을 바꾸고, 이후 실제로 움직인 만큼 이 지점에서 이어 움직인다. 일반 사용자 요청은 앱이 무시한다.
+     */
+    type: z.literal('ADMIN_POSITION_SET'),
+    payload: z.object({
+      latitude: z.number().min(-90).max(90),
+      longitude: z.number().min(-180).max(180),
+    }),
+    traceId: z.string(),
+  }),
+
+  z.object({
     /** 현재 기기의 최신 리프레시 토큰으로 로그아웃하고 인증·화면 상태를 정리한다. */
     type: z.literal('AUTH_LOGOUT_REQUEST'),
     payload: z.object({}),
@@ -306,8 +319,13 @@ export const AppToWebMessageSchema = z.discriminatedUnion('type', [
     traceId: z.string(),
   }),
   z.object({
+    /**
+     * 홈 WebView에서 안드로이드 하드웨어 뒤로가기를 눌렀다. 앱은 직접 처리하지 않고 web에 넘긴다.
+     * web은 열린 모달을 닫고, 없으면 홈(/)에서는 앱 종료 확인 모달을, 그 밖에서는 이전 화면을 띄운다.
+     * canGoBack은 WebView에 되돌아갈 web 히스토리가 있는지다. 없으면 web이 홈으로 보낸다.
+     */
     type: z.literal('HARDWARE_BACK_PRESSED'),
-    payload: z.object({}),
+    payload: z.object({ canGoBack: z.boolean().optional() }),
     traceId: z.string(),
   }),
 ]);

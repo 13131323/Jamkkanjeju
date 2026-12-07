@@ -11,6 +11,7 @@ import charactorRounded from '@shared/lib/images/mypage/charactor-rounded01.png'
 import aiPostMainImage from '@shared/lib/images/ai-post-main-image.png';
 import { resumeMission, useMissionProgress, type MissionProgressCardData } from '../model/useMissionProgress';
 import { MyPageSkeleton } from './MyPageSkeleton';
+import { useBackDismiss } from '@shared/lib/backNavigation';
 
 const POSTCARD_COPY = {
   title: '엽서로 이번 여행을\n완성해보세요',
@@ -38,7 +39,8 @@ function ProfileCard({ profile, stepsGoal }: { profile: MyPageProfile; stepsGoal
           <div className="flex flex-wrap gap-1.5">
             {badges.map((badge) => (
               <span key={badge} className="border-cool-neutral-200 text-label-sm text-warm-neutral-700 rounded-full border px-3 py-1 font-medium">
-                {badge}
+                {/* 서버는 '#' 없이 단어만 준다. 이미 붙어 오는 경우에도 두 번 붙지 않게 한다 */}
+                {badge.startsWith('#') ? badge : `#${badge}`}
               </span>
             ))}
           </div>
@@ -61,7 +63,8 @@ function ProfileCard({ profile, stepsGoal }: { profile: MyPageProfile; stepsGoal
           오늘 걸음 수
         </span>
         <span className="text-label-lg text-warm-neutral-500 font-medium">
-          {stepsGoal.toLocaleString('ko-KR')} / <span className="text-warm-neutral-900 font-bold">{(liveSteps ?? 0).toLocaleString('ko-KR')}</span>
+          {/* 오늘 걸음 수 / 목표 걸음 수 */}
+          <span className="text-warm-neutral-900 font-bold">{(liveSteps ?? 0).toLocaleString('ko-KR')}</span> / {stepsGoal.toLocaleString('ko-KR')}
         </span>
       </div>
     </div>
@@ -283,6 +286,7 @@ function CharacterCollectionSection({ arCharacters }: { arCharacters: MyPageArCh
 
 // 미획득 캐릭터 클릭 시 뜨는 안내 모달. HomePage의 TodoListModal(중앙 정렬 카드형)과 동일한 톤으로 만듦.
 function CharacterAcquireGuideModal({ character, onClose }: { character: MyPageArCharacter; onClose: () => void }) {
+  useBackDismiss(onClose);
   const router = useRouter();
   const [isVisible, setIsVisible] = useState(false);
 

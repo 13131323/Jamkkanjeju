@@ -1,5 +1,4 @@
 import '../global.css';
-import '@/services/backgroundTask'; // 전역 스코프에서 태스크 정의
 // GPS 정기 저장도 같은 방식으로 정의한다. 화면 모듈에 딸려 있으면 OS가 백그라운드에서
 // 앱을 깨웠을 때 정의가 없어 실행이 버려진다(services/gpsBackgroundTask.ts 주석).
 import '@/services/gpsBackgroundTask';
@@ -19,10 +18,9 @@ import { ToastProvider } from '@/components/Toast/Toast';
 import { useAppBootstrap } from '@/hooks/useAppBootstrap';
 import { useSessionStore } from '@/services/sessionCache';
 import { useNetworkStatus } from '@/hooks/useNetworkStatus';
-import { registerStepSyncTask } from '@/services/backgroundTask';
+import { unregisterStepSyncTask } from '@/services/stepSyncTaskCleanup';
+import { hydrateAdminOffset } from '@/store/adminLocation';
 import { registerGpsReportTask } from '@/services/gpsBackgroundTask';
-import { sendStepRecord } from '@/services/stepCountSender';
-import { syncUnsentRecords } from '@/services/stepSyncService';
 import { MIN_BOTTOM_INSET } from '@/styles/safeArea';
 import { shouldRetryApiRequest } from '@packages/shared';
 import { MaintenanceGate } from '@/components/Maintenance/MaintenanceGate';
@@ -129,14 +127,16 @@ function RootLayout() {
   // 부트스트랩까지 끝나야 index가 온보딩 여부를 판단할 수 있다.
   const appReady = fontsReady && networkStatus !== 'checking' && bootstrap.status !== 'checking';
 
-  // 백그라운드 태스크 등록 + 포그라운드 동기화 fallback
+  // 백그라운드 태스크 등록
   useEffect(() => {
     if (!appReady || !session) return;
-    void registerStepSyncTask();
+    // 걸음 수는 더 이상 서버로 보내지 않는다. 이전 빌드가 OS에 등록해 둔 전송 태스크만 지운다
+    void unregisterStepSyncTask();
+    // 관리자가 지도에서 옮겨 둔 기준 위치를 불러온다(일반 사용자는 이동량을 쓰지 않는다)
+    void hydrateAdminOffset();
     // 백그라운드에서도 좌표를 계속 저장한다. 주기는 OS가 정하므로 10분은 요청값이다
     // (services/gpsBackgroundTask.ts 주석에 플랫폼별 실제 주기를 적어 뒀다).
     void registerGpsReportTask();
-    void syncUnsentRecords(sendStepRecord);
   }, [appReady, session]);
   const handleSplashLayout = useCallback(() => {
     SplashScreen.hide();

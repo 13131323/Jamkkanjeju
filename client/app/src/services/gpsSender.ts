@@ -4,7 +4,7 @@ import { acceptGpsReport, toGpsSaveRequest } from './gpsReport';
 /**
  * 사용자 좌표를 서버에 저장하는 sender.
  *
- * 훅이 아닌 평범한 함수(orval의 plain 함수)를 쓰는 이유는 stepCountSender와 같다:
+ * 훅이 아닌 평범한 함수(orval의 plain 함수)를 쓰는 이유:
  * 호출부가 watchPositionAsync 콜백 안이라 React 트리 밖이고, 훅 규칙을 지킬 수 없다.
  *
  * 간격 판정과 요청 바디 변환은 gpsReport.ts에 있다 — 이 파일은 생성 API를 import해서

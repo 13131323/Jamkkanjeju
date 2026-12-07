@@ -53,7 +53,7 @@ public class CultureMissionService {
     private final TourApiClient tourApiClient;
     private final Clock clock;
 
-    /** 문화 미션을 처음 시작하거나, 진행 중이면 이어서, 완료했으면 처음부터 다시 시작하고 풀 문제를 돌려준다. */
+    /** 문화 미션을 처음 시작하거나 진행 중이면 이어서 하고 풀 문제를 돌려준다. 완료한 미션은 다시 시작할 수 없다. */
     @Transactional
     public StartCultureMissionResponse startCultureMission(Long userId, Long missionId) {
         // 1. 현재 사용자 확인
@@ -67,13 +67,15 @@ public class CultureMissionService {
             throw new BusinessException(CultureMissionErrorCode.CULTURE_MISSION_INACTIVE);
         }
 
-        // 3. 현재 진행도 조회 + 4. 진행 상태에 따른 처리
+        // 3. 현재 진행도 조회 + 4. 진행 상태에 따른 처리 (완료한 미션은 다시 시작하지 못한다)
         Optional<CultureMissionProgress> savedProgress = cultureMissionProgressRepository
                 .findByUserIdAndCultureMissionMissionId(userId, missionId);
+        // TODO: 추후 관리자 계정에서는 완료한 미션도 다시 시작할 수 있도록 조건을 푼다.
+        if (savedProgress.filter(saved -> saved.getMissionStatus() == MissionProgressStatus.COMPLETED).isPresent()) {
+            throw new BusinessException(CultureMissionErrorCode.CULTURE_MISSION_ALREADY_COMPLETED);
+        }
         boolean created = savedProgress.isEmpty();
-        CultureMissionProgress progress = savedProgress
-                .map(this::resumeOrRestart)
-                .orElseGet(() -> start(user, cultureMission));
+        CultureMissionProgress progress = savedProgress.orElseGet(() -> start(user, cultureMission));
 
         // 5. 퀴즈 조회 및 응답 구성
         List<CultureMissionQuiz> quizzes = cultureMissionQuizRepository
@@ -90,14 +92,6 @@ public class CultureMissionService {
                 .currentQuizIndex(1)
                 .correctCount(0)
                 .build());
-    }
-
-    /** 진행 중인 진행도는 그대로 이어 쓰고, 완료한 진행도는 같은 진행도를 처음부터 다시 시작한다. */
-    private CultureMissionProgress resumeOrRestart(CultureMissionProgress progress) {
-        if (progress.getMissionStatus() == MissionProgressStatus.COMPLETED) {
-            progress.restart();
-        }
-        return progress;
     }
 
     /**

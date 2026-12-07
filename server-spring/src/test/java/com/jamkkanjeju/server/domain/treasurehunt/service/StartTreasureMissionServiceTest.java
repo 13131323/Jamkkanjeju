@@ -14,6 +14,7 @@ import com.jamkkanjeju.server.common.exception.BusinessException;
 import com.jamkkanjeju.server.domain.auth.repository.UserRepository;
 import com.jamkkanjeju.server.domain.mission.entity.MissionActivationStatus;
 import com.jamkkanjeju.server.domain.map.service.NextLocationRecommender;
+import com.jamkkanjeju.server.domain.map.service.TravelEstimator;
 import com.jamkkanjeju.server.domain.mission.service.MissionRewardGranter;
 import com.jamkkanjeju.server.domain.mission.service.NextMissionSelector;
 import com.jamkkanjeju.server.domain.treasurehunt.dto.StartTreasureMissionLocationRequest;
@@ -36,6 +37,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 /** 외부 협력 객체를 격리해 시작·재사용·실패 분기와 응답 구성을 검증한다. */
 @ExtendWith(MockitoExtension.class)
 class StartTreasureMissionServiceTest {
+    @Mock com.jamkkanjeju.server.domain.map.service.VisitedLocationRecorder visits;
     @Mock UserRepository users;
     @Mock TreasureMissionRepository missions;
     @Mock TreasureMissionProgressRepository progresses;
@@ -52,10 +54,10 @@ class StartTreasureMissionServiceTest {
 
     @BeforeEach
     void setUp() {
-        mission = treasureMission(31L, null, 8);
-        service = new TreasureMissionService(users, missions, progresses, items, coordinates, tourApi,
+        mission = treasureMission(31L, location(8L, "장소", 33.3, 126.3), 8);
+        service = new TreasureMissionService(users, missions, progresses, items, coordinates, new TravelEstimator(), tourApi,
                 rewards, recommender, nextMissions, Clock.fixed(Instant.parse("2026-10-16T03:00:00Z"), ZoneOffset.UTC),
-                mock(PictureWithCharacterRepository.class), mock(ImageValidator.class), mock(BlobStorageClient.class));
+                mock(PictureWithCharacterRepository.class), mock(ImageValidator.class), mock(BlobStorageClient.class), visits);
     }
 
     @Test
@@ -111,9 +113,8 @@ class StartTreasureMissionServiceTest {
         assertThat(mission.getItemTotalCount()).isEqualTo(8);
         var order = inOrder(progresses, coordinates, items);
         order.verify(progresses).saveAndFlush(any());
-        order.verify(coordinates).generate(33.3, 126.3);
+        order.verify(coordinates).generate(33.3, 126.3, 50.0);
         order.verify(items).saveAllAndFlush(any());
-        verifyNoInteractions(tourApi);
     }
 
     @Test
@@ -131,33 +132,28 @@ class StartTreasureMissionServiceTest {
         assertThat(response.treasureCount()).isEqualTo(5);
         assertThat(progress.getFoundItemCount()).isEqualTo(1);
         assertThat(response.treasureItems().getFirst().isFound()).isTrue();
-        verifyNoInteractions(coordinates, tourApi);
+        verifyNoInteractions(coordinates);
         verify(items, never()).deleteAllByProgressId(any());
         verify(items, never()).saveAllAndFlush(any());
         verify(progresses, never()).saveAndFlush(any());
     }
 
     @Test
-    void 재시작은_삭제_후_같은_ID의_초기화된_진행도에_보물을_저장한다() {
+    void 완료한_미션은_409이고_진행도와_보물을_바꾸지_않는다() {
         ready();
         var progress = progress(user, mission);
         progress.increaseFoundItemCount();
         progress.complete(COMPLETED_AT);
         when(progresses.findByUserIdAndTreasureMissionMissionId(15L, 31L)).thenReturn(Optional.of(progress));
-        generate();
-        doAnswer(invocation -> {
-            assertThat(progress.getMissionStatus().name()).isEqualTo("IN_PROGRESS");
-            assertThat(progress.getFoundItemCount()).isZero();
-            assertThat(progress.getCompletedAt()).isNull();
-            return invocation.getArgument(0);
-        }).when(items).saveAllAndFlush(any());
-        var response = service.startTreasureMission(15L, 31L, request);
-        assertThat(response.treasureMissionProgressId()).isEqualTo(72L);
-        assertThat(response.created()).isFalse();
-        var order = inOrder(items, coordinates);
-        order.verify(items).deleteAllByProgressId(72L);
-        order.verify(coordinates).generate(33.3, 126.3);
-        order.verify(items).saveAllAndFlush(any());
+        // 장소 반경 밖이어도 완료 오류를 먼저 반환한다
+        var far = new StartTreasureMissionLocationRequest(33.31, 126.3);
+        assertThatThrownBy(() -> service.startTreasureMission(15L, 31L, far))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode().code()).isEqualTo("TREASURE_MISSION_ALREADY_COMPLETED"));
+        assertThat(progress.getMissionStatus().name()).isEqualTo("COMPLETED");
+        assertThat(progress.getFoundItemCount()).isEqualTo(1);
+        assertThat(progress.getCompletedAt()).isEqualTo(COMPLETED_AT);
+        verifyNoInteractions(items, coordinates, tourApi);
         verify(progresses, never()).saveAndFlush(any());
     }
 
@@ -165,7 +161,7 @@ class StartTreasureMissionServiceTest {
     @CsvSource(value = {"첫 문장. 둘째!|첫 문장.", "처음! 다음.|처음!", "질문? 대답.|질문?", "종결 없음|종결 없음", "NULL|NULL", "'   '|NULL"}, delimiter = '|', nullValues = "NULL")
     void 장소설명은_첫문장이고_없으면_null이다(String overview, String expected) {
         ready();
-        ReflectionTestUtils.setField(mission, "location", location(8L, "장소", 30, 120));
+        ReflectionTestUtils.setField(mission, "location", location(8L, "장소", 33.3, 126.3));
         var progress = progress(user, mission);
         when(progresses.findByUserIdAndTreasureMissionMissionId(15L, 31L)).thenReturn(Optional.of(progress));
         when(tourApi.getLocationOverview(8L)).thenReturn(overview);
@@ -194,6 +190,43 @@ class StartTreasureMissionServiceTest {
         verifyNoInteractions(tourApi);
     }
 
+    @Test
+    void 장소_반경밖이면_진행도와_보물을_만들기_전에_거절한다() {
+        ready();
+        // 미션 장소(33.3, 126.3, 반경 50m)에서 북쪽으로 약 1.1km 떨어진 위치
+        var far = new StartTreasureMissionLocationRequest(33.31, 126.3);
+        assertThatThrownBy(() -> service.startTreasureMission(15L, 31L, far))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        error -> assertThat(error.getErrorCode().code()).isEqualTo("TREASURE_LOCATION_NOT_VISITED"));
+        // 완료 여부 확인용 조회만 하고 진행도를 저장하지 않는다
+        verify(progresses, never()).saveAndFlush(any());
+        verifyNoInteractions(items, coordinates, tourApi, visits);
+    }
+
+    @Test
+    void 장소가_없는_미션은_비활성으로_거절한다() {
+        ready();
+        ReflectionTestUtils.setField(mission, "location", null);
+        assertError("TREASURE_MISSION_INACTIVE");
+        verifyNoInteractions(progresses, items, coordinates, tourApi);
+    }
+
+    @Test
+    void 반경안의_다른위치에서_시작해도_보물은_장소중심으로_생성한다() {
+        ready();
+        when(progresses.saveAndFlush(any())).thenAnswer(invocation -> {
+            TreasureMissionProgress progress = invocation.getArgument(0);
+            ReflectionTestUtils.setField(progress, "id", 72L);
+            return progress;
+        });
+        generate();
+        // 장소에서 북쪽으로 약 33m — 반경(50m) 안이다
+        service.startTreasureMission(15L, 31L, new StartTreasureMissionLocationRequest(33.3003, 126.3));
+        verify(coordinates).generate(33.3, 126.3, 50.0);
+        // 방문 판정을 통과한 미션 장소를 방문 기록으로 남긴다
+        verify(visits).recordIfAbsent(user, mission.getLocation());
+    }
+
     /** 사용자·활성 미션 조회를 준비한다. */
     private void ready() {
         when(users.findById(15L)).thenReturn(Optional.of(user));
@@ -202,7 +235,7 @@ class StartTreasureMissionServiceTest {
 
     /** 난수 대신 고정된 세 좌표를 반환한다. */
     private void generate() {
-        when(coordinates.generate(33.3, 126.3)).thenReturn(java.util.Collections.nCopies(3,
+        when(coordinates.generate(33.3, 126.3, 50.0)).thenReturn(java.util.Collections.nCopies(3,
                 new TreasureItemCoordinateGenerator.Coordinate(33.3, 126.3)));
     }
 

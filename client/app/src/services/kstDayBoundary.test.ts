@@ -4,7 +4,7 @@ import { msUntilNextKstMidnight } from './kstDayBoundary';
 /**
  * getTodayKST를 직접 import하지 않는다. stepCounterService는 react-native 네이티브 모듈과
  * SQLite를 런타임 import하므로 vitest(플레인 node)에서 불러오면 Flow 구문을 파싱하지 못해 죽는다
- * (stepCountRequest.ts 주석의 같은 이유). 그래서 그쪽 계산식을 여기 그대로 옮겨 경계를 비교한다 —
+ * (생성된 API·네이티브 모듈은 vitest로 불러올 수 없다). 그래서 그쪽 계산식을 여기 그대로 옮겨 경계를 비교한다 —
  * 두 곳이 어긋나면 이 테스트가 깨진다.
  */
 function todayKstOf(epochMs: number): string {

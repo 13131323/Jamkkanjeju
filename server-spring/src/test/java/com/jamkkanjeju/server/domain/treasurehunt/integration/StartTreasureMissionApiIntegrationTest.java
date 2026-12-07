@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
 import javax.crypto.SecretKey;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -48,6 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Transactional
 class StartTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport {
     private static final String URL = "/api/v2/treasure-missions/{missionId}/progress";
+    private static final AtomicLong PLACE_CONTENT = new AtomicLong(9_800_000_000L);
     @Autowired MockMvc mvc;
     @Autowired EntityManager em;
     @Autowired JdbcTemplate jdbc;
@@ -61,15 +63,14 @@ class StartTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport
     @Test
     void 최초_시작과_반복은_201_200이며_같은_진행도와_보물_3개를_유지한다() throws Exception {
         User user = user("first");
-        TreasureMission mission = mission(null);
+        TreasureMission mission = mission(place());
         var rewardsBefore = rewardSnapshot(user.getId());
         Map<String, Object> first = body(start(user, mission.getMissionId(), 33.3, 126.3).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.missionProgressStatus").value("IN_PROGRESS"))
                 .andExpect(jsonPath("$.treasureCount").value(3)).andExpect(jsonPath("$.created").doesNotExist()));
-        Map<String, Object> second = body(start(user, mission.getMissionId(), 35, 128).andExpect(status().isOk()));
+        Map<String, Object> second = body(start(user, mission.getMissionId(), 33.3005, 126.3005).andExpect(status().isOk()));
         assertThat(second).isEqualTo(first);
         assertThat(first).containsOnlyKeys("treasureMissionProgressId", "missionProgressStatus", "location", "treasureCount", "treasureItems");
-        assertThat(first).containsEntry("location", null);
         clear();
         TreasureMissionProgress progress = findProgress(user.getId(), mission.getMissionId());
         assertThat(progress.getFoundItemCount()).isZero();
@@ -89,18 +90,17 @@ class StartTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport
         assertThat(details.getFirst()).containsOnlyKeys("treasureIndex", "location", "isFound");
         Map<String, Object> itemLocation = JsonPath.parse(first).read("$.treasureItems[0].location");
         assertThat(itemLocation).containsOnlyKeys("lat", "lng");
-        verifyNoInteractions(tourApi);
     }
 
     @ParameterizedTest
     @ValueSource(ints = {4, 5})
     void 이어하기는_실제_개수와_정렬_발견여부_좌표_시각을_유지한다(int count) throws Exception {
         User user = user("resume");
-        TreasureMission mission = mission(null);
+        TreasureMission mission = mission(place());
         var progress = savedProgress(user, mission, count, false);
         clear();
         var before = snapshot(progress.getId());
-        start(user, mission.getMissionId(), 40, 130).andExpect(status().isOk())
+        start(user, mission.getMissionId(), 33.3005, 126.3005).andExpect(status().isOk())
                 .andExpect(jsonPath("$.treasureCount").value(count))
                 .andExpect(jsonPath("$.treasureItems[0].treasureIndex").value(1))
                 .andExpect(jsonPath("$.treasureItems[0].isFound").value(true))
@@ -111,11 +111,11 @@ class StartTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport
     }
 
     @Test
-    void 완료후_재시작은_같은ID에_3개를_교체하고_보상과_타인_다른미션은_유지한다() throws Exception {
-        User user = user("restart");
+    void 완료한_미션은_409이고_진행도_보물_보상과_타인_다른미션을_유지한다() throws Exception {
+        User user = user("completed");
         User other = user("other");
-        TreasureMission mission = mission(null);
-        TreasureMission otherMission = mission(null);
+        TreasureMission mission = mission(place());
+        TreasureMission otherMission = mission(place());
         var progress = savedProgress(user, mission, 5, true);
         var otherProgress = savedProgress(other, mission, 4, true);
         var anotherMissionProgress = savedProgress(user, otherMission, 4, true);
@@ -123,39 +123,31 @@ class StartTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport
         reward.grantArCharacterReward(); reward.grantPointReward(); reward.grantCouponReward();
         em.persist(reward);
         clear();
+        var before = snapshot(progress.getId());
         var otherBefore = snapshot(otherProgress.getId());
         var missionBefore = snapshot(anotherMissionProgress.getId());
         var rewardsBefore = rewardSnapshot(user.getId());
-        Map<String, Object> first = body(start(user, mission.getMissionId(), 35, 128).andExpect(status().isOk())
-                .andExpect(jsonPath("$.treasureMissionProgressId").value(progress.getId()))
-                .andExpect(jsonPath("$.treasureCount").value(3)));
+        // 장소 반경 안·밖 모두 완료 오류다
+        for (double latitude : new double[]{33.3005, 33.31}) {
+            error(start(user, mission.getMissionId(), latitude, 126.3), 409, "TREASURE_MISSION_ALREADY_COMPLETED",
+                    "이미 완료한 보물찾기 미션은 다시 시작할 수 없습니다.");
+        }
         clear();
         var reloaded = findProgress(user.getId(), mission.getMissionId());
-        assertThat(reloaded.getFoundItemCount()).isZero();
-        assertThat(reloaded.getCompletedAt()).isNull();
-        assertThat(reloaded.getMissionStatus()).isEqualTo(MissionProgressStatus.IN_PROGRESS);
-        assertThat(items.findAllByIdTreasureMissionProgressIdOrderByIdItemIndexAsc(progress.getId())).hasSize(3)
-                .allSatisfy(item -> {
-                    assertThat(item.getItemStatus()).isEqualTo(TreasureItemStatus.UNFOUND);
-                    assertThat(item.getFoundAt()).isNull();
-                    assertThat(distance(35, 128, item.getLatitude(), item.getLongitude())).isLessThanOrEqualTo(100.001);
-                });
-        assertThat(body(start(user, mission.getMissionId(), 36, 129).andExpect(status().isOk()))).isEqualTo(first);
-        clear();
+        assertThat(reloaded.getMissionStatus()).isEqualTo(MissionProgressStatus.COMPLETED);
+        assertThat(reloaded.getFoundItemCount()).isEqualTo(5);
+        assertThat(reloaded.getCompletedAt()).isEqualTo(COMPLETED_AT);
+        assertThat(snapshot(progress.getId())).isEqualTo(before);
         assertThat(snapshot(otherProgress.getId())).isEqualTo(otherBefore);
         assertThat(snapshot(anotherMissionProgress.getId())).isEqualTo(missionBefore);
         assertThat(rewardSnapshot(user.getId())).isEqualTo(rewardsBefore);
-        var savedReward = em.find(MissionRewardStatus.class, new MissionRewardStatusId(mission.getMissionId(), user.getId()));
-        assertThat(savedReward.isArCharacterRewardGranted()).isTrue();
-        assertThat(savedReward.isPointRewardGranted()).isTrue();
-        assertThat(savedReward.isCouponRewardGranted()).isTrue();
     }
 
     @Test
     void 다른사용자의_진행도가_있어도_현재사용자_진행도를_생성한다() throws Exception {
         User current = user("isolation");
         User other = user("owner");
-        var mission = mission(null);
+        var mission = mission(place());
         var progress = savedProgress(other, mission, 4, true);
         clear();
         var before = snapshot(progress.getId());
@@ -174,7 +166,7 @@ class StartTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport
         em.persist(location);
         var mission = mission(location);
         when(tourApi.getLocationOverview(location.getContentId())).thenReturn(hasOverview ? "첫 문장! 다음 문장." : null);
-        var result = start(user, mission.getMissionId(), 33.3, 126.3).andExpect(status().isCreated())
+        var result = start(user, mission.getMissionId(), 30, 120).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.location.locationId").value(location.getId()))
                 .andExpect(jsonPath("$.location.locationTitle").value("장소"))
                 .andExpect(jsonPath("$.location.locationAddress").value("주소"))
@@ -189,7 +181,7 @@ class StartTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport
     @Test
     void 잘못된_Path와_Query는_400이며_기존기록을_유지한다() throws Exception {
         User user = user("invalid");
-        var mission = mission(null);
+        var mission = mission(place());
         var progress = savedProgress(user, mission, 4, true);
         clear();
         var before = snapshot(progress.getId());
@@ -209,7 +201,7 @@ class StartTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport
     @Test
     void 인증오류는_401이고_진행도를_생성하지_않는다() throws Exception {
         User user = user("auth");
-        var mission = mission(null);
+        var mission = mission(place());
         String valid = tokens.createAccessToken(user).value();
         String expired = new JwtTokenProvider(jwtSigningKey, jwtProperties,
                 Clock.fixed(Instant.now().minusSeconds(3600), ZoneOffset.UTC)).createAccessToken(user).value();
@@ -240,7 +232,7 @@ class StartTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport
     @ValueSource(strings = {"NEW", "IN_PROGRESS", "COMPLETED"})
     void 비활성은_모든분기에서_404이고_변경하지_않는다(String state) throws Exception {
         User user = user("inactive");
-        var mission = mission(null);
+        var mission = mission(place());
         var progress = state.equals("NEW") ? null : savedProgress(user, mission, 4, state.equals("COMPLETED"));
         mission.changeStatus(MissionActivationStatus.INACTIVE);
         clear();
@@ -252,29 +244,67 @@ class StartTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport
     }
 
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
+    @ValueSource(strings = {"NEW", "IN_PROGRESS"})
+    void 장소반경밖은_최초시작과_이어하기에서_403이고_변경하지_않는다(String state) throws Exception {
+        User user = user("outside");
+        var mission = mission(place());
+        var progress = state.equals("NEW") ? null : savedProgress(user, mission, 4, false);
+        clear();
+        var before = progress == null ? null : snapshot(progress.getId());
+        // 장소(33.3, 126.3, 반경 100m)에서 북쪽으로 약 111m 떨어진 위치
+        error(start(user, mission.getMissionId(), 33.301, 126.3), 403, "TREASURE_LOCATION_NOT_VISITED", "장소에 방문해야 보물찾기를 시작할 수 있습니다.");
+        clear();
+        if (progress == null) assertThat(progressRows(user.getId())).isZero();
+        else assertThat(snapshot(progress.getId())).isEqualTo(before);
+        assertThat(visitedRows(user.getId(), mission.getLocation().getId())).isZero();
+    }
+
+    @Test
+    void 시작하면_미션장소_방문기록이_없을때만_만들고_있으면_유지한다() throws Exception {
+        User user = user("visit");
+        var mission = mission(place());
+        var otherMission = mission(place());
+        var visitedAt = java.time.LocalDateTime.of(2026, 1, 1, 9, 0);
+        em.persist(com.jamkkanjeju.server.domain.map.entity.VisitedLocation.builder()
+                .user(user).location(otherMission.getLocation()).lastVisitedAt(visitedAt).build());
+        clear();
+
+        start(user, mission.getMissionId(), 33.3, 126.3).andExpect(status().isCreated());
+        start(user, mission.getMissionId(), 33.3, 126.3).andExpect(status().isOk());
+        start(user, otherMission.getMissionId(), 33.3, 126.3).andExpect(status().isCreated());
+        clear();
+
+        // 이어하기로 다시 시작해도 한 건만 유지한다
+        assertThat(visitedRows(user.getId(), mission.getLocation().getId())).isOne();
+        // 이미 있던 방문 기록은 마지막 방문 시각을 바꾸지 않는다
+        assertThat(visitedRows(user.getId(), otherMission.getLocation().getId())).isOne();
+        assertThat(jdbc.queryForObject("select last_visited_at from visited_location where user_id=? and location_id=?",
+                java.time.LocalDateTime.class, user.getId(), otherMission.getLocation().getId())).isEqualTo(visitedAt);
+    }
+
+    @Test
+    void 장소가_없는_미션은_404이고_진행도를_만들지_않는다() throws Exception {
+        User user = user("no-place");
+        var mission = mission(null);
+        error(start(user, mission.getMissionId(), 33.3, 126.3), 404, "TREASURE_MISSION_INACTIVE", "비활성화된 보물찾기 미션입니다.");
+        assertThat(progressRows(user.getId())).isZero();
+    }
+
+    @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void 아이템_일부저장후_실패하면_신규와_재시작_전체를_롤백한다(boolean restart) throws Exception {
-        Committed data = commit(restart);
+    void 아이템_일부저장후_실패하면_신규진행도와_아이템을_롤백한다() throws Exception {
+        Committed data = commit(false);
         try {
-            var before = restart ? snapshot(data.progressId()) : null;
             doAnswer(invocation -> {
                 List<TreasureMissionProgressItem> generated = invocation.getArgument(0);
                 items.saveAndFlush(generated.getFirst());
                 throw new IllegalStateException("내부 비밀 메시지");
             }).when(items).saveAllAndFlush(any());
-            var result = start(data.user(), data.missionId(), 35, 128);
+            var result = start(data.user(), data.missionId(), 33.3, 126.3);
             error(result, 500, "INTERNAL_SERVER_ERROR", "서버 내부 오류가 발생했습니다.");
             assertThat(result.andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8)).doesNotContain("내부 비밀 메시지");
-            if (restart) {
-                assertThat(snapshot(data.progressId())).isEqualTo(before);
-                assertThat(jdbc.queryForObject("select mission_status from treasure_mission_progress where id=?", String.class, data.progressId())).isEqualTo("COMPLETED");
-                assertThat(jdbc.queryForObject("select completed_at from treasure_mission_progress where id=?", java.time.LocalDateTime.class, data.progressId())).isEqualTo(COMPLETED_AT);
-                assertThat(jdbc.queryForObject("select found_item_count from treasure_mission_progress where id=?", Integer.class, data.progressId())).isEqualTo(5);
-            } else {
-                assertThat(progressRows(data.user().getId())).isZero();
-                assertThat(jdbc.queryForObject("select count(*) from treasure_mission_progress_item i join treasure_mission_progress p on p.id=i.treasure_mission_progress_id where p.user_id=?", Long.class, data.user().getId())).isZero();
-            }
+            assertThat(progressRows(data.user().getId())).isZero();
+            assertThat(jdbc.queryForObject("select count(*) from treasure_mission_progress_item i join treasure_mission_progress p on p.id=i.treasure_mission_progress_id where p.user_id=?", Long.class, data.user().getId())).isZero();
         } finally {
             reset(items);
             clean(data);
@@ -295,6 +325,14 @@ class StartTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport
         Mission mission = Mission.builder().missionType(type).build();
         em.persist(mission);
         return mission;
+    }
+
+    /** 기본 요청 좌표(33.3, 126.3)를 중심으로 하는 인증 반경 100m 장소를 저장한다. */
+    private Location place() {
+        Location location = Location.builder().contentId(PLACE_CONTENT.incrementAndGet()).title("보물 장소").address("주소")
+                .category("문화관광").radius(100).latitude(33.3).longitude(126.3).build();
+        em.persist(location);
+        return location;
     }
 
     /** 생성 상수와 다른 설정 개수를 가진 활성 미션을 저장한다. */
@@ -330,6 +368,12 @@ class StartTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport
     }
 
     /** 실제 시작/이어하기 요청을 보낸다. */
+    /** 사용자·장소 조합의 방문 기록 행 수를 센다. */
+    private long visitedRows(Long userId, Long locationId) {
+        return jdbc.queryForObject("select count(*) from visited_location where user_id=? and location_id=?",
+                Long.class, userId, locationId);
+    }
+
     private ResultActions start(User user, Long missionId, double lat, double lng) throws Exception {
         return mvc.perform(request(user, missionId, String.valueOf(lat), String.valueOf(lng)));
     }
@@ -375,10 +419,10 @@ class StartTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport
     private Committed commit(boolean restart) {
         return transactions.execute(transaction -> {
             User user = user("committed");
-            var mission = mission(null);
+            var mission = mission(place());
             var progress = restart ? savedProgress(user, mission, 5, true) : null;
             em.flush();
-            return new Committed(user, mission.getMissionId(), progress == null ? null : progress.getId());
+            return new Committed(user, mission.getMissionId(), mission.getLocation().getId(), progress == null ? null : progress.getId());
         });
     }
 
@@ -388,10 +432,11 @@ class StartTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport
         jdbc.update("delete from treasure_mission_progress where user_id=?", data.user().getId());
         jdbc.update("delete from treasure_mission where mission_id=?", data.missionId());
         jdbc.update("delete from mission where id=?", data.missionId());
+        jdbc.update("delete from location where id=?", data.locationId());
         jdbc.update("delete from user where id=?", data.user().getId());
     }
 
     /** 직접 정리할 테스트 전용 행의 식별자이다. */
-    private record Committed(User user, Long missionId, Long progressId) {
+    private record Committed(User user, Long missionId, Long locationId, Long progressId) {
     }
 }

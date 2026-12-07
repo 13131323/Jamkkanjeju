@@ -34,7 +34,8 @@ import type {
   JoinCooperativeMissionRequest,
   JoinCooperativeMissionResponse,
   RoleProgressVerificationRequest,
-  RoleProgressVerificationResponse
+  RoleProgressVerificationResponse,
+  StartCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPostParams
 } from '../../../../../packages/shared/src/api/generated';
 
 import { orvalClient } from '../../client';
@@ -115,12 +116,14 @@ export const useJoinCooperativeMissionApiV1CooperativeMissionsJoinRequestsPost =
  */
 export const startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPost = (
     cooperativeMissionId: number,
+    params: StartCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPostParams,
  options?: SecondParameter<typeof orvalClient>,signal?: AbortSignal
 ) => {
       
       
       return orvalClient<CooperativeMissionStartResponse | CooperativeMissionStartResponse>(
-      {url: `/api/v2/cooperative-missions/${cooperativeMissionId}/progress`, method: 'POST', signal
+      {url: `/api/v2/cooperative-missions/${cooperativeMissionId}/progress`, method: 'POST',
+        params, signal
     },
       options);
     }
@@ -128,8 +131,8 @@ export const startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionId
 
 
 export const getStartCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPostMutationOptions = <TError = ErrorResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPost>>, TError,{cooperativeMissionId: number}, TContext>, request?: SecondParameter<typeof orvalClient>}
-): UseMutationOptions<Awaited<ReturnType<typeof startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPost>>, TError,{cooperativeMissionId: number}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPost>>, TError,{cooperativeMissionId: number;params: StartCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPostParams}, TContext>, request?: SecondParameter<typeof orvalClient>}
+): UseMutationOptions<Awaited<ReturnType<typeof startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPost>>, TError,{cooperativeMissionId: number;params: StartCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPostParams}, TContext> => {
 
 const mutationKey = ['startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPost'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -141,10 +144,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
       
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPost>>, {cooperativeMissionId: number}> = (props) => {
-          const {cooperativeMissionId} = props ?? {};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPost>>, {cooperativeMissionId: number;params: StartCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPostParams}> = (props) => {
+          const {cooperativeMissionId,params} = props ?? {};
 
-          return  startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPost(cooperativeMissionId,requestOptions)
+          return  startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPost(cooperativeMissionId,params,requestOptions)
         }
 
         
@@ -160,11 +163,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * @summary 협동 미션 시작하기/이어하기
  */
 export const useStartCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPost = <TError = ErrorResponse,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPost>>, TError,{cooperativeMissionId: number}, TContext>, request?: SecondParameter<typeof orvalClient>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPost>>, TError,{cooperativeMissionId: number;params: StartCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPostParams}, TContext>, request?: SecondParameter<typeof orvalClient>}
  , queryClient?: QueryClient): UseMutationResult<
         Awaited<ReturnType<typeof startCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPost>>,
         TError,
-        {cooperativeMissionId: number},
+        {cooperativeMissionId: number;params: StartCooperativeMissionApiV1CooperativeMissionsCooperativeMissionIdProgressPostParams},
         TContext
       > => {
 

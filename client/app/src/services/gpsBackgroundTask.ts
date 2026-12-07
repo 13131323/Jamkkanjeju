@@ -1,7 +1,7 @@
 import * as BackgroundTask from 'expo-background-task';
 import * as Location from 'expo-location';
 import * as TaskManager from 'expo-task-manager';
-import { applyAdminPosition } from '@/store/adminLocation';
+import { applyAdminPosition, hydrateAdminOffset } from '@/store/adminLocation';
 import { hasUsableAuthorization, hydrateSessionCache } from './auth';
 import { GPS_REPORT_INTERVAL_MINUTES } from './gpsReport';
 import { reportGpsAsync } from './gpsSender';
@@ -9,7 +9,7 @@ import { reportGpsAsync } from './gpsSender';
 /**
  * 앱이 백그라운드에 있어도 좌표를 계속 저장하는 태스크.
  *
- * 기제는 걸음 수 동기화(services/backgroundTask.ts)와 **같은 것을 그대로 쓴다** —
+ * 기제는 expo-background-task를 쓴다 —
  * expo-task-manager로 태스크를 정의하고 expo-background-task로 등록한다.
  * 새 기제를 들이지 않은 이유는 하나 더 늘리면 "이건 왜 저쪽이 아니라 이쪽인가"를 매번
  * 설명해야 하고, 백그라운드 실행은 OS별 함정이 많아 한 군데로 모아 두는 편이 낫기 때문이다.
@@ -65,6 +65,8 @@ TaskManager.defineTask(GPS_REPORT_TASK, async () => {
     // "이번엔 보낼 게 없다"이다 — Failed로 돌려주면 OS가 이 태스크를 점점 덜 깨운다.
     if (!position) return BackgroundTask.BackgroundTaskResult.Success;
 
+    // 헤드리스 기동이라 관리자가 지도에서 옮긴 이동량이 아직 메모리에 없다. 변환 전에 불러온다
+    await hydrateAdminOffset();
     const reported = applyAdminPosition(position.coords);
 
     // 여기서는 **반드시 기다린다**(reportGpsAsync). 던져 놓고 반환하면 OS가 프로세스를

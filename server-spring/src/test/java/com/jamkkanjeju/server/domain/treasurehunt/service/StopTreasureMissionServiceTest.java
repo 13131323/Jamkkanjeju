@@ -48,9 +48,9 @@ class StopTreasureMissionServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new TreasureMissionService(users, missions, progresses, items, coordinates, images,
+        service = new TreasureMissionService(users, missions, progresses, items, coordinates, new com.jamkkanjeju.server.domain.map.service.TravelEstimator(), images,
                 rewards, recommender, nextMissions, CLOCK,
-                mock(PictureWithCharacterRepository.class), mock(ImageValidator.class), mock(BlobStorageClient.class));
+                mock(PictureWithCharacterRepository.class), mock(ImageValidator.class), mock(BlobStorageClient.class), org.mockito.Mockito.mock(com.jamkkanjeju.server.domain.map.service.VisitedLocationRecorder.class));
         user = activeUser(15L);
         mission = treasureMission(31L, null, 8);
         progress = progress(user, mission);

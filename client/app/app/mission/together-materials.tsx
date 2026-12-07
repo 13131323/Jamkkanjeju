@@ -99,7 +99,6 @@ export default function TogetherMaterialsScreen() {
     rememberParticipants,
     verifyMyRole,
     advanceToComplete,
-    leaveRoom,
     isAdvancing,
     isVerifying,
   } = useCoopMissionRoom();
@@ -328,17 +327,18 @@ export default function TogetherMaterialsScreen() {
     })();
   }, [advanceToComplete, show]);
 
-  // "포기할래요" — 방에서 빠진다. 보상은 받지 못한다.
-  const abandonMission = useCallback(() => {
-    void (async () => {
-      try {
-        await leaveRoom();
-        leaveToIntro();
-      } catch {
-        show('나가지 못했어요. 잠시 후 다시 시도해주세요.');
-      }
-    })();
-  }, [leaveRoom, leaveToIntro, show]);
+  /** 방장인지. 수행 단계의 "포기 할래요"(팀 미션 종료)는 방장에게만 열린다 */
+  const isHost = myParticipantId !== null && findHost(participants)?.participantId === myParticipantId;
+
+  /**
+   * "포기 할래요" — 방장만 할 수 있다. 미인증 역할이 남아 있어도 팀 미션을 그 자리에서 끝내고,
+   * 서버가 역할을 모두 완료한 인원 비율로 팀 전원의 보상 개수를 정한다. 이동은 완료 단계 진입을 보고 위의 effect가 한다.
+   * 팀원은 "잠깐 쉴게요"만 할 수 있고, 나중에 이어하기로 돌아온다.
+   */
+  const endMissionAsHost = useCallback(() => {
+    cancelGuard.dismiss();
+    finishMission();
+  }, [cancelGuard, finishMission]);
 
   // 촬영은 보물찾기와 같은 공용 화면을 쓴다 — 미리보기와 갤러리 저장이 거기 이미 있고,
   // 캐릭터 합성만 빼면 나머지 파이프라인은 재료 찾기에도 그대로 맞는다.
@@ -465,13 +465,14 @@ export default function TogetherMaterialsScreen() {
       <PhotoGuideSheet visible={guideVisible} onClose={() => setGuideVisible(false)} />
 
       <MissionCancelModal
-        allowAbandon={false}
+        allowAbandon={isHost}
+        abandonEndsMission
         visible={cancelGuard.visible}
         // "잠깐 쉴게요" — 인증한 사진은 이미 서버에 올라가 있으므로 추가 전송이 없다.
         // 방은 IN_PROGRESS로 남아 intro의 "시작하기"(이어하기 200)로 되돌아올 수 있다.
         onPause={pauseMission}
-        // "포기할래요" — 방에서 빠진다. 보상을 받지 못한다.
-        onAbandon={abandonMission}
+        // "포기 할래요" — 방장만 보인다. 팀 미션을 종료하고 완료 인원 비율로 보상을 받는다.
+        onAbandon={endMissionAsHost}
         onClose={cancelGuard.dismiss}
       />
     </CoopStepLayout>

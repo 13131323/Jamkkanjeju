@@ -30,13 +30,15 @@ const DECO_GAP = ' '.repeat(6);
 const DECO_DESIGN_CONTENT_WIDTH = 360 - 48;
 
 /**
- * 남은 보상이 하나도 없을 때(= 이 미션의 보상을 이미 다 받았을 때) 보상 줄에 들어가는 문구.
+ * 미션에 설정된 보상이 하나도 없을 때 보상 줄에 들어가는 문구.
  *
- * 서버 remainingReward는 지급된 항목을 null로 주므로(openapi RemainingRewardResponse)
- * 다 받은 미션에 다시 들어오면 rewards가 빈 배열이 된다. 그때 "미션 보상 ?" 배지만 남고
- * 아래가 텅 비면 로딩이 멈춘 것처럼 보여서, 이유를 알려주는 한 줄로 대신 채운다.
+ * 서버는 받은 보상도 그대로 주므로(isReceived로 구분) rewards가 비는 것은 보상이 없는 미션뿐이다.
+ * 그때 "미션 보상 ?" 배지만 남고 아래가 텅 비면 로딩이 멈춘 것처럼 보여서, 이유를 알려주는 한 줄로 대신 채운다.
  */
-const REWARD_EMPTY_TEXT = '받을 수 있는 보상을 모두 받았어요';
+const REWARD_EMPTY_TEXT = '이 미션에는 보상이 없어요';
+
+/** 완료한 미션의 CTA 문구. 버튼은 비활성이 된다 */
+const COMPLETED_CTA_TEXT = '미션 완료';
 
 export interface MissionReward {
   image: ImageSourcePropType;
@@ -48,6 +50,19 @@ export interface MissionReward {
    */
   fallbackImage?: ImageSourcePropType;
   label: string;
+  /** 현재 사용자가 이 보상을 받았는지. true면 원 위에 "획득" 도장을 찍는다 */
+  isReceived?: boolean;
+}
+
+/** 받은 보상 원 위에 찍는 "획득" 도장. 도장처럼 보이도록 붉은 이중 테두리 원을 살짝 기울여 얹는다 */
+function ReceivedStamp() {
+  return (
+    <View pointerEvents="none" style={styles.receivedStamp} accessibilityLabel="획득한 보상">
+      <View style={styles.receivedStampInner}>
+        <Text style={styles.receivedStampText}>획득</Text>
+      </View>
+    </View>
+  );
 }
 
 interface RewardImageProps {
@@ -146,6 +161,11 @@ interface MissionIntroLayoutProps {
    * 조회를 기다릴 때 실제로 그랬다 — app/mission/intro.tsx의 스켈레톤 분기).
    */
   loading?: boolean;
+  /**
+   * 현재 사용자가 이 미션을 완료했는지. 완료한 미션은 다시 시작할 수 없으므로
+   * CTA를 "미션 완료"로 바꾸고 비활성으로 둔다. 받은 보상은 각 원의 "획득" 도장으로 보여준다.
+   */
+  completed?: boolean;
 }
 
 /** 로딩 중 보여줄 자리표시 개수. 실제 개수는 응답이 와야 알 수 있어 디자인 기준값을 쓴다 */
@@ -177,6 +197,7 @@ export function MissionIntroLayout({
   onCtaPress,
   onBack,
   loading = false,
+  completed = false,
 }: MissionIntroLayoutProps) {
   const insets = useSafeAreaInsets();
   // CTA는 Button이 자체적으로 연타를 막지만, 이 뒤로가기는 직접 그린 Pressable이라 따로 감싼다
@@ -268,11 +289,14 @@ export function MissionIntroLayout({
               rewards.map((reward) => (
                 <View key={reward.label} style={styles.rewardItem}>
                   {/* 디자인은 그라디언트 stroke 2겹. RN에 그라디언트 테두리가 없어 원을 겹쳐 링을 만든다 */}
-                  <LinearGradient colors={rewardRingOuterColors} style={styles.rewardRingOuter}>
-                    <LinearGradient colors={rewardRingInnerColors} style={styles.rewardRingInner}>
-                      <RewardImage source={reward.image} fallbackImage={reward.fallbackImage} style={[styles.rewardImage, { backgroundColor: rewardImageBackground }]} />
+                  <View>
+                    <LinearGradient colors={rewardRingOuterColors} style={styles.rewardRingOuter}>
+                      <LinearGradient colors={rewardRingInnerColors} style={styles.rewardRingInner}>
+                        <RewardImage source={reward.image} fallbackImage={reward.fallbackImage} style={[styles.rewardImage, { backgroundColor: rewardImageBackground }]} />
+                      </LinearGradient>
                     </LinearGradient>
-                  </LinearGradient>
+                    {reward.isReceived && <ReceivedStamp />}
+                  </View>
                   {/* 서버가 주는 AR 캐릭터 이름은 길다("자청비 모티브 탐험가").
                       한 줄로 묶으면 통째로 "…"가 되므로 두 줄까지 흘려보낸다 */}
                   <Text numberOfLines={2} style={[styles.rewardLabel, { color: rewardLabelColor }]}>
@@ -319,7 +343,7 @@ export function MissionIntroLayout({
       {/* 디자인 CTA 영역 699~800: 위 16 + 버튼 52 + 아래 33(홈 인디케이터 영역).
           absolute로 띄우면 흰 시트 끝과 버튼 사이에 빈 배경이 남아서 흐름에 그대로 둔다 */}
       <View style={[styles.ctaWrapper, { paddingBottom: ctaBottomPadding(insets.bottom) }]}>
-        <Button color={ctaColor} bold disabled={loading} text={ctaText} onPress={onCtaPress} />
+        <Button color={ctaColor} bold disabled={loading || completed} text={completed ? COMPLETED_CTA_TEXT : ctaText} onPress={onCtaPress} />
       </View>
     </FullBleed>
   );

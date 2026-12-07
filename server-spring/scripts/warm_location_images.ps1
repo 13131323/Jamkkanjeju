@@ -10,7 +10,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $warmDryRun = $DryRun
 $warmHelp = $Help
-. (Join-Path $PSScriptRoot 'insert_location.ps1')
+. (Join-Path $PSScriptRoot 'generate_location_migration.ps1')
 
 # Redis RESP의 길이는 문자 수가 아닌 UTF-8 바이트 수로 계산한다.
 function ConvertTo-RedisCommand {

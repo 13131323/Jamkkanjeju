@@ -7,6 +7,7 @@ import iconGuestbook from '@shared/lib/images/nav-guestbook.png';
 import iconHome from '@shared/lib/images/nav-home.png';
 import iconMap from '@shared/lib/images/nav-map.png';
 import iconMypage from '@shared/lib/images/nav-mypage.png';
+import { useBackDismiss } from '@shared/lib/backNavigation';
 
 type NavMenuItem = {
   id: string;
@@ -24,6 +25,7 @@ const NAV_MENU_ITEMS: NavMenuItem[] = [
 
 // 마스코트(nav-image) 탭 시 노출되는 home_Menu 모달. 배경 클릭 시 닫힘. home/map 화면 공용.
 export function NavMenuModal({ onClose }: { onClose: () => void }) {
+  useBackDismiss(onClose);
   const router = useRouter();
   const [isVisible, setIsVisible] = useState(false);
 

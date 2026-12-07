@@ -25,5 +25,10 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts'],
     testTimeout: 60000,
+    // API 모듈이 import 시점에 env.ts로 필수 환경 변수를 검사한다. 테스트는 실제 서버를 부르지 않으므로 고정값을 넣는다
+    env: {
+      NEXT_PUBLIC_API_BASE_URL: 'http://localhost:8080',
+      NEXT_PUBLIC_KAKAO_MAP_KEY: 'test-key',
+    },
   },
 });

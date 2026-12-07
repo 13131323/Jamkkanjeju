@@ -16,10 +16,18 @@ const SLIDE_MS = 260;
  */
 const SHEET_DESCRIPTION = '보물을 열어 보상을 확인해보세요.';
 
+/** 보물 순번을 "첫·두·세 번째"로 읽는다. 서버가 보물을 3개보다 많이 주면 "4번째"처럼 숫자로 쓴다 */
+const TREASURE_ORDINAL_PREFIX = ['첫', '두', '세'];
+
+function toTreasureOrdinal(order: number): string {
+  const prefix = TREASURE_ORDINAL_PREFIX[order - 1];
+  return prefix ? `${prefix} 번째` : `${order}번째`;
+}
+
 interface TreasureEnterSheetProps {
   /** 반경 안에 들어와 있으면 true. false가 되면 아래로 내려가며 사라진다 */
   visible: boolean;
-  /** 가장 가까운 보물의 순번. 제목 "N번째 장소 반경에 들어왔어요!"에 쓰인다 */
+  /** 가장 가까운 보물의 순번. 제목 "첫 번째 보물이 가까이 있어요!"에 쓰인다 */
   treasureOrder: number;
   /** 닫힌 보물 에셋 */
   image: ImageSourcePropType;
@@ -34,8 +42,8 @@ interface TreasureEnterSheetProps {
 /**
  * 보물 반경 진입 시 올라오는 하단 시트. Penpot TreasureHunt_step1.
  *
- * prompt §9 '보물 좌표 기준 반경 500m 안에 들어오면 step1의 모달 뜸 / 반경 1km까진 모달 open 유지'
- * — 열림/닫힘 판정(500m 진입, 1km 이탈)은 상위 화면이 하고, 이 컴포넌트는 visible만 따른다.
+ * 보물 좌표 기준 반경 10m 안에 들어오면 시트가 뜨고 25m까지는 열린 채 유지된다.
+ * — 열림/닫힘 판정(10m 진입, 25m 이탈)은 상위 화면이 하고, 이 컴포넌트는 visible만 따른다.
  *
  * Modal이 아니라 화면 안 absolute 시트인 이유: 디자인에 스크림이 없고 시트 위쪽으로 지도가
  * 그대로 보인다. Modal로 띄우면 그 아래 지도(WebView)가 터치를 받지 못한다.
@@ -111,7 +119,7 @@ export function TreasureEnterSheet({ visible, treasureOrder, image, onOpenCamera
 
         <View style={styles.body}>
           <View style={styles.textGroup}>
-            <Text style={styles.title}>{`${treasureOrder}번째 장소 반경에 들어왔어요!`}</Text>
+            <Text style={styles.title}>{`${toTreasureOrdinal(treasureOrder)} 보물이 가까이 있어요!`}</Text>
             <Text style={styles.description}>{SHEET_DESCRIPTION}</Text>
           </View>
 

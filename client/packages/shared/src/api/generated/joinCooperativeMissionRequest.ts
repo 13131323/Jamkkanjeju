@@ -16,4 +16,16 @@ export interface JoinCooperativeMissionRequest {
    * @minLength 1
    */
   teamToken: string;
+  /**
+   * 사용자 현재 위치의 위도. 처음 합류할 때 미션 장소 방문 여부 판정에 사용
+   * @minimum -90
+   * @maximum 90
+   */
+  latitude: number;
+  /**
+   * 사용자 현재 위치의 경도. 처음 합류할 때 미션 장소 방문 여부 판정에 사용
+   * @minimum -180
+   * @maximum 180
+   */
+  longitude: number;
 }

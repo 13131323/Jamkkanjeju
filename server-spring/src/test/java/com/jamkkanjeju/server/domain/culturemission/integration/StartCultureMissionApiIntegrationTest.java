@@ -131,24 +131,21 @@ class StartCultureMissionApiIntegrationTest extends MySqlIntegrationTestSupport 
     }
 
     @Test
-    void 완료했으면_200이고_같은_ID로_초기화되며_마지막_완료_시각은_유지된다() throws Exception {
+    void 완료했으면_409이고_진행도와_마지막_완료_시각을_유지한다() throws Exception {
         User user = saveUser("cm-it@example.com");
         CultureMission mission = cultureMission(MissionActivationStatus.ACTIVE, 3);
         CultureMissionProgress progress = progress(user, mission, MissionProgressStatus.COMPLETED, 3, 3,
                 LAST_COMPLETED_AT);
         flushAndClear();
 
-        start(user, mission.getMissionId())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.cultureMissionProgressId").value(progress.getId()))
-                .andExpect(jsonPath("$.currentQuizNumber").value(1));
+        expectAlreadyCompleted(start(user, mission.getMissionId()));
         flushAndClear();
 
-        assertProgress(progress.getId(), MissionProgressStatus.IN_PROGRESS, 1, 0, LAST_COMPLETED_AT);
+        assertProgress(progress.getId(), MissionProgressStatus.COMPLETED, 3, 3, LAST_COMPLETED_AT);
     }
 
     @Test
-    void 재시작해도_보상_지급_이력은_초기화되거나_삭제되지_않는다() throws Exception {
+    void 완료한_미션의_요청은_보상_지급_이력을_바꾸지_않는다() throws Exception {
         User user = saveUser("cm-it@example.com");
         CultureMission mission = cultureMission(MissionActivationStatus.ACTIVE, 3);
         progress(user, mission, MissionProgressStatus.COMPLETED, 3, 3, LAST_COMPLETED_AT);
@@ -159,7 +156,7 @@ class StartCultureMissionApiIntegrationTest extends MySqlIntegrationTestSupport 
         entityManager.persist(reward);
         flushAndClear();
 
-        start(user, mission.getMissionId()).andExpect(status().isOk());
+        expectAlreadyCompleted(start(user, mission.getMissionId()));
         flushAndClear();
 
         MissionRewardStatus reloaded = entityManager.find(MissionRewardStatus.class,
@@ -171,7 +168,7 @@ class StartCultureMissionApiIntegrationTest extends MySqlIntegrationTestSupport 
     }
 
     @Test
-    void 시작_이어하기_재시작은_포인트와_AR_캐릭터와_쿠폰을_지급하지_않는다() throws Exception {
+    void 시작과_이어하기와_완료후_요청은_포인트와_AR_캐릭터와_쿠폰을_지급하지_않는다() throws Exception {
         User user = saveUser("cm-it@example.com");
         CultureMission mission = cultureMission(MissionActivationStatus.ACTIVE, 3);
         flushAndClear();
@@ -183,7 +180,7 @@ class StartCultureMissionApiIntegrationTest extends MySqlIntegrationTestSupport 
         flushAndClear();
         findProgress(user, mission).complete(LAST_COMPLETED_AT);
         flushAndClear();
-        start(user, mission.getMissionId()).andExpect(status().isOk());
+        expectAlreadyCompleted(start(user, mission.getMissionId()));
         flushAndClear();
 
         assertThat(entityManager.find(User.class, user.getId()).getPoint()).isZero();
@@ -204,28 +201,6 @@ class StartCultureMissionApiIntegrationTest extends MySqlIntegrationTestSupport 
 
         assertThat(List.of(second, third)).containsOnly(first);
         assertThat(progressCount(user, mission)).isEqualTo(1);
-    }
-
-    @Test
-    void 재시작한_뒤_진행한_퀴즈_번호와_정답_수는_다시_호출해도_초기화되지_않는다() throws Exception {
-        User user = saveUser("cm-it@example.com");
-        CultureMission mission = cultureMission(MissionActivationStatus.ACTIVE, 3);
-        CultureMissionProgress progress = progress(user, mission, MissionProgressStatus.COMPLETED, 3, 3,
-                LAST_COMPLETED_AT);
-        flushAndClear();
-        start(user, mission.getMissionId()).andExpect(status().isOk());
-        flushAndClear();
-        CultureMissionProgress restarted = entityManager.find(CultureMissionProgress.class, progress.getId());
-        restarted.moveToNextQuiz(true);
-        restarted.moveToNextQuiz(true);
-        flushAndClear();
-
-        start(user, mission.getMissionId())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.currentQuizNumber").value(3));
-        flushAndClear();
-
-        assertProgress(progress.getId(), MissionProgressStatus.IN_PROGRESS, 3, 2, LAST_COMPLETED_AT);
     }
 
     @Test
@@ -453,32 +428,6 @@ class StartCultureMissionApiIntegrationTest extends MySqlIntegrationTestSupport 
         }
     }
 
-    @Test
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    void 재시작_초기화_뒤_퀴즈_조회가_실패하면_500이고_완료_기록이_그대로_남는다() throws Exception {
-        CommittedData data = commit("cm-rollback-restart-it@example.com", MissionProgressStatus.COMPLETED);
-        try {
-            doThrow(new IllegalStateException("내부 비밀 메시지"))
-                    .when(cultureMissionQuizRepository).findAllByIdCultureMissionIdOrderByIdQuizIndexAsc(any());
-
-            expectServerError(start(data.user(), data.missionId()));
-
-            Map<String, Object> row = jdbcTemplate.queryForMap("""
-                    select id, mission_status, current_quiz_index, correct_count
-                    from culture_mission_progress where user_id = ? and culture_mission_id = ?
-                    """, data.user().getId(), data.missionId());
-            assertThat(((Number) row.get("id")).longValue()).isEqualTo(data.progressId());
-            assertThat(row.get("mission_status")).isEqualTo("COMPLETED");
-            assertThat(((Number) row.get("current_quiz_index")).intValue()).isEqualTo(3);
-            assertThat(((Number) row.get("correct_count")).intValue()).isEqualTo(3);
-            assertThat(jdbcTemplate.queryForObject(
-                    "select last_completed_at from culture_mission_progress where id = ?",
-                    LocalDateTime.class, data.progressId())).isEqualTo(LAST_COMPLETED_AT);
-        } finally {
-            cleanUp(data);
-        }
-    }
-
     // ---------------------------------------------------------------- 요청·응답 도우미
 
     private ResultActions start(User user, Long missionId) throws Exception {
@@ -495,6 +444,12 @@ class StartCultureMissionApiIntegrationTest extends MySqlIntegrationTestSupport 
 
     private static Long progressId(ResultActions result) throws Exception {
         return ((Number) JsonPath.read(responseBody(result), "$.cultureMissionProgressId")).longValue();
+    }
+
+    private void expectAlreadyCompleted(ResultActions result) throws Exception {
+        result.andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CULTURE_MISSION_ALREADY_COMPLETED"))
+                .andExpect(jsonPath("$.message").value("이미 완료한 문화 미션은 다시 시작할 수 없습니다."));
     }
 
     private void expectInactive(User user, CultureMission mission) throws Exception {

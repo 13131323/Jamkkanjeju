@@ -12,6 +12,8 @@ import com.jamkkanjeju.server.domain.auth.entity.User;
 import com.jamkkanjeju.server.domain.auth.repository.UserRepository;
 import com.jamkkanjeju.server.domain.map.entity.Location;
 import com.jamkkanjeju.server.domain.map.service.NextLocationRecommender;
+import com.jamkkanjeju.server.domain.map.service.TravelEstimator;
+import com.jamkkanjeju.server.domain.map.service.VisitedLocationRecorder;
 import com.jamkkanjeju.server.domain.map.service.NextLocationRecommender.RecommendedLocation;
 import com.jamkkanjeju.server.domain.mission.entity.MissionActivationStatus;
 import com.jamkkanjeju.server.domain.mission.entity.MissionProgressStatus;
@@ -67,6 +69,7 @@ public class TreasureMissionService {
     private final TreasureMissionProgressRepository treasureMissionProgressRepository;
     private final TreasureMissionProgressItemRepository treasureMissionProgressItemRepository;
     private final TreasureItemCoordinateGenerator coordinateGenerator;
+    private final TravelEstimator travelEstimator;
     private final TourApiClient tourApiClient;
     private final MissionRewardGranter missionRewardGranter;
     private final NextLocationRecommender nextLocationRecommender;
@@ -75,6 +78,7 @@ public class TreasureMissionService {
     private final PictureWithCharacterRepository pictureWithCharacterRepository;
     private final ImageValidator imageValidator;
     private final BlobStorageClient blobStorageClient;
+    private final VisitedLocationRecorder visitedLocationRecorder;
 
     /** 최초 시작은 진행도·보물을 생성하고, 이어하기는 유지하며, 완료한 진행도는 같은 ID로 재시작한다. */
     @Transactional
@@ -87,17 +91,31 @@ public class TreasureMissionService {
         // 2. 보물찾기 미션 확인 (검증 전에는 진행도나 보물을 변경하지 않는다)
         TreasureMission mission = treasureMissionRepository.findByMissionId(missionId)
                 .orElseThrow(() -> new BusinessException(TreasureHuntErrorCode.TREASURE_MISSION_NOT_FOUND));
-        if (mission.getStatus() == MissionActivationStatus.INACTIVE) {
+        if (mission.getStatus() == MissionActivationStatus.INACTIVE || mission.getLocation() == null) {
             throw new BusinessException(TreasureHuntErrorCode.TREASURE_MISSION_INACTIVE);
         }
 
-        // 3. 현재 진행도 조회 + 4~5. 필요한 경우에만 보물 생성·재배치
+        // 2-1. 완료 기록 확인 (완료한 미션은 다시 시작하지 못한다)
         Optional<TreasureMissionProgress> savedProgress = treasureMissionProgressRepository
                 .findByUserIdAndTreasureMissionMissionId(userId, missionId);
+        // TODO: 추후 관리자 계정에서는 완료한 미션도 다시 시작할 수 있도록 조건을 푼다.
+        if (savedProgress.filter(saved -> saved.getMissionStatus() == MissionProgressStatus.COMPLETED).isPresent()) {
+            throw new BusinessException(TreasureHuntErrorCode.TREASURE_MISSION_ALREADY_COMPLETED);
+        }
+
+        // 2-2. 미션 장소 방문 확인 (장소 인증 반경 밖이면 진행도나 보물을 변경하지 않는다)
+        Location missionLocation = mission.getLocation();
+        double distanceMeter = travelEstimator.distanceMeter(request.latitude(), request.longitude(),
+                missionLocation.getLatitude(), missionLocation.getLongitude());
+        if (distanceMeter > missionLocation.getRadius()) {
+            throw new BusinessException(TreasureHuntErrorCode.TREASURE_LOCATION_NOT_VISITED);
+        }
+        // 2-3. 방문이 확인된 미션 장소를 방문 기록이 없을 때만 남긴다
+        visitedLocationRecorder.recordIfAbsent(user, missionLocation);
+
+        // 3~5. 진행 중이면 기존 진행도와 보물을 이어 쓰고, 없으면 미션 장소 중심으로 보물을 생성한다
         boolean created = savedProgress.isEmpty();
-        TreasureMissionProgress progress = savedProgress
-                .map(existing -> resumeOrRestart(existing, request))
-                .orElseGet(() -> start(user, mission, request));
+        TreasureMissionProgress progress = savedProgress.orElseGet(() -> start(user, mission, missionLocation));
 
         // 6. 장소 정보 및 설명 구성
         StartTreasureMissionResponse.Location location = missionLocation(mission.getLocation());
@@ -275,32 +293,21 @@ public class TreasureMissionService {
     }
 
     /** 새 진행도의 ID를 확보한 뒤 사용자 중심의 새 보물 아이템을 저장한다. */
-    private TreasureMissionProgress start(User user, TreasureMission mission, StartTreasureMissionLocationRequest request) {
+    private TreasureMissionProgress start(User user, TreasureMission mission, Location missionLocation) {
         TreasureMissionProgress progress = treasureMissionProgressRepository.saveAndFlush(TreasureMissionProgress.builder()
                 .treasureMission(mission)
                 .user(user)
                 .missionStatus(MissionProgressStatus.IN_PROGRESS)
                 .foundItemCount(0)
                 .build());
-        createItems(progress, request);
+        createItems(progress, missionLocation);
         return progress;
     }
 
-    /** 진행 중이면 그대로 사용하고, 완료 상태라면 기존 보물을 교체해 동일한 진행도를 재시작한다. */
-    private TreasureMissionProgress resumeOrRestart(
-            TreasureMissionProgress progress, StartTreasureMissionLocationRequest request) {
-        if (progress.getMissionStatus() == MissionProgressStatus.COMPLETED) {
-            // 같은 복합 PK의 새 아이템을 저장하기 전에 기존 행의 삭제를 먼저 실행한다.
-            treasureMissionProgressItemRepository.deleteAllByProgressId(progress.getId());
-            progress.restart();
-            createItems(progress, request);
-        }
-        return progress;
-    }
-
-    /** 생성한 좌표에 번호를 부여해 모든 아이템을 미발견 상태로 저장한다. */
-    private void createItems(TreasureMissionProgress progress, StartTreasureMissionLocationRequest request) {
-        List<Coordinate> coordinates = coordinateGenerator.generate(request.latitude(), request.longitude());
+    /** 미션 장소 중심·인증 반경 안에 생성한 좌표에 번호를 부여해 모든 아이템을 미발견 상태로 저장한다. */
+    private void createItems(TreasureMissionProgress progress, Location missionLocation) {
+        List<Coordinate> coordinates = coordinateGenerator.generate(
+                missionLocation.getLatitude(), missionLocation.getLongitude(), missionLocation.getRadius());
         List<TreasureMissionProgressItem> items = IntStream.range(0, coordinates.size())
                 .mapToObj(index -> TreasureMissionProgressItem.builder()
                         .treasureMissionProgress(progress)

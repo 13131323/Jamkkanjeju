@@ -117,7 +117,7 @@ class JoinCooperativeMissionConcurrencyIntegrationTest extends CooperativeMissio
         var response = mvc.perform(post(JOIN_URL)
                         .header("Authorization", "Bearer " + request.token())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"teamToken\":\"" + request.teamToken() + "\"}"))
+                        .content(joinBody(request.teamToken())))
                 .andReturn().getResponse();
         return result("JOIN", response.getStatus(),
                 response.getContentAsString(StandardCharsets.UTF_8));
@@ -126,7 +126,8 @@ class JoinCooperativeMissionConcurrencyIntegrationTest extends CooperativeMissio
     /** 협동 미션 시작 요청을 독립 HTTP 요청으로 실행한다. */
     private Result startRequest(String token, Long missionId) throws Exception {
         var response = mvc.perform(post(URL, missionId)
-                        .header("Authorization", "Bearer " + token))
+                        .header("Authorization", "Bearer " + token)
+                        .param("latitude", String.valueOf(PLACE_LATITUDE)).param("longitude", String.valueOf(PLACE_LONGITUDE)))
                 .andReturn().getResponse();
         return result("START", response.getStatus(),
                 response.getContentAsString(StandardCharsets.UTF_8));

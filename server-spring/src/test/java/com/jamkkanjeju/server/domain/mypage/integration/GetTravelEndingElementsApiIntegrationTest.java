@@ -81,7 +81,7 @@ class GetTravelEndingElementsApiIntegrationTest extends MySqlIntegrationTestSupp
         cooperative(user, "ACCEPTED", "COMPLETED", EARLY);
         cooperative(user, "ACCEPTED", "COMPLETED", TIME);
         var result = response(user);
-        assertThat(ids(result, "completedMissions", "missionId")).containsExactly(1L, 31L, 2L, 3L, 32L);
+        assertThat(ids(result, "completedMissions", "missionId")).containsExactly(1L, 41L, 2L, 3L, 31L);
         assertThat(result.get("completedMissionCount")).isEqualTo(5);
         var missions = missions(result);
         assertThat(missions.get(0)).containsEntry("missionType", "CULTURE").containsEntry("completedLocation", null);
@@ -97,7 +97,7 @@ class GetTravelEndingElementsApiIntegrationTest extends MySqlIntegrationTestSupp
     void 각유형의비활성미션을제외한뒤목록길이로센다(String table) throws Exception {
         User user = user();
         allCompleted(user);
-        long excludedId = table.equals("culture_mission") ? 1L : table.equals("treasure_mission") ? 32L : 31L;
+        long excludedId = table.equals("culture_mission") ? 1L : table.equals("treasure_mission") ? 31L : 41L;
         jdbc.update("update " + table + " set status='INACTIVE' where mission_id=?", excludedId);
         var result = response(user);
         assertThat(ids(result, "completedMissions", "missionId")).hasSize(2).doesNotContain(excludedId);
@@ -133,8 +133,8 @@ class GetTravelEndingElementsApiIntegrationTest extends MySqlIntegrationTestSupp
     void 장소연결이없는보물과협동은제외하고_문화는장소null로유지한다() throws Exception {
         User user = user();
         allCompleted(user);
-        jdbc.update("update treasure_mission set location_id=null where mission_id=32");
-        jdbc.update("update cooperative_mission set location_id=null where mission_id=31");
+        jdbc.update("update treasure_mission set location_id=null where mission_id=31");
+        jdbc.update("update cooperative_mission set location_id=null where mission_id=41");
         var result = missions(response(user));
         assertThat(result).hasSize(1);
         assertThat(result.getFirst()).containsEntry("missionId", 1).containsEntry("completedLocation", null);
@@ -145,17 +145,17 @@ class GetTravelEndingElementsApiIntegrationTest extends MySqlIntegrationTestSupp
         User user = user();
         User other = user();
         allCompleted(user);
-        jdbc.update("update treasure_mission set ar_character_id=6,point=0,coupon_id=5 where mission_id=32");
+        jdbc.update("update treasure_mission set ar_character_id=6,point=0,coupon_id=5 where mission_id=31");
         jdbc.update("update coupon set location_id=null where id=5");
-        rewardStatus(user, 32, false, true, true);
-        rewardStatus(other, 32, true, false, false);
+        rewardStatus(user, 31, false, true, true);
+        rewardStatus(other, 31, true, false, false);
         var result = response(user);
-        Map<String, Object> treasure = reward(result, 32L);
+        Map<String, Object> treasure = reward(result, 31L);
         // 실제 JSON 객체를 통해 이미 받은 보상도 제거하지 않는지 확인한다.
         assertThat(object(treasure.get("point"))).containsEntry("amount", 0).containsEntry("isReceived", true);
         assertThat(object(treasure.get("arCharacter"))).containsEntry("id", 6).containsEntry("isReceived", false);
         assertThat(object(treasure.get("coupon"))).containsEntry("isReceived", true).containsEntry("couponLocation", null);
-        Map<String, Object> cooperative = reward(result, 31L);
+        Map<String, Object> cooperative = reward(result, 41L);
         for (String field : List.of("arCharacter", "point", "coupon")) {
             assertThat(object(cooperative.get(field))).containsEntry("isReceived", false);
         }
@@ -225,13 +225,13 @@ class GetTravelEndingElementsApiIntegrationTest extends MySqlIntegrationTestSupp
     }
 
     private void treasure(User user, String status, String time) {
-        jdbc.update("insert into treasure_mission_progress(treasure_mission_id,user_id,mission_status,found_item_count,completed_at) values(32,?,?,1,?)",
+        jdbc.update("insert into treasure_mission_progress(treasure_mission_id,user_id,mission_status,found_item_count,completed_at) values(31,?,?,1,?)",
                 user.getId(), status, time);
     }
 
     private void cooperative(User user, String accepted, String status, String time) {
         String token = UUID.randomUUID().toString();
-        jdbc.update("insert into cooperative_mission_progress(cooperative_mission_id,current_step,mission_status,team_token,completed_at) values(31,3,?,?,?)", status, token, time);
+        jdbc.update("insert into cooperative_mission_progress(cooperative_mission_id,current_step,mission_status,team_token,completed_at) values(41,3,?,?,?)", status, token, time);
         Long id = jdbc.queryForObject("select id from cooperative_mission_progress where team_token=?", Long.class, token);
         jdbc.update("insert into cooperative_mission_participant(cooperative_mission_progress_id,user_id,participant_status,participant_role,joined_at) values(?,?,?,'HOST',?)",
                 id, user.getId(), accepted, TIME);

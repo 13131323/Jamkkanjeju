@@ -9,6 +9,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -48,6 +49,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 class JoinCooperativeMissionServiceTest {
     private static final String TEAM_TOKEN = "join-team-token";
 
+    @Mock com.jamkkanjeju.server.domain.map.service.VisitedLocationRecorder visits;
     @Mock UserRepository users;
     @Mock CooperativeMissionRepository missions;
     @Mock CooperativeMissionProgressRepository progresses;
@@ -61,13 +63,15 @@ class JoinCooperativeMissionServiceTest {
     @Mock CooperativeMissionPhotoVerifier photoVerifier;
     CooperativeMissionService service;
     final User user = activeUser(15L);
-    final CooperativeMission mission = cooperativeMission(31L, null);
+    final CooperativeMission mission = cooperativeMission(31L, com.jamkkanjeju.server.domain.home.support.HomeFixtures.location(8L, "장소", 33.3, 126.3));
+    final com.jamkkanjeju.server.domain.cooperativemission.dto.JoinCooperativeMissionRequest joinRequest =
+            new com.jamkkanjeju.server.domain.cooperativemission.dto.JoinCooperativeMissionRequest(TEAM_TOKEN, 33.3, 126.3);
 
     @BeforeEach
     void setUp() {
         service = new CooperativeMissionService(users, missions, progresses, participants,
                 roleProgresses, cards, rewardStatuses, rewardGranter, imageValidator, blobStorageClient, photoVerifier,
-                com.jamkkanjeju.server.domain.cooperativemission.support.CooperativeMissionFixtures.CLOCK);
+                new com.jamkkanjeju.server.domain.map.service.TravelEstimator(), new com.jamkkanjeju.server.domain.mission.service.MissionCompletionChecker(), com.jamkkanjeju.server.domain.cooperativemission.support.CooperativeMissionFixtures.CLOCK, visits);
     }
 
     @Test
@@ -106,7 +110,7 @@ class JoinCooperativeMissionServiceTest {
         ReflectionTestUtils.setField(saved, "id", 81L);
         when(participants.findByCooperativeMissionProgressIdAndUserId(71L, 15L)).thenReturn(Optional.of(saved));
 
-        var response = service.joinCooperativeMission(15L, TEAM_TOKEN);
+        var response = service.joinCooperativeMission(15L, joinRequest);
 
         assertThat(response.cooperativeMissionProgressId()).isEqualTo(71L);
         assertThat(response.participantId()).isEqualTo(81L);
@@ -132,17 +136,16 @@ class JoinCooperativeMissionServiceTest {
     }
 
     @Test
-    void 완료팀_이력은_신규참여를_막지않는다() {
+    void 수락된_참가자로_다른팀을_완료한_사용자는_409이며_참가자를_만들지_않는다() {
         var progress = ready(1);
         var completed = progress(72L, 2);
         completed.complete(JOINED_AT);
         when(participants.findAllByUserIdAndMissionId(15L, 31L)).thenReturn(List.of(
                 participant(user, completed, ParticipantStatus.ACCEPTED, ParticipantRole.HOST)));
-        when(participants.countByCooperativeMissionProgressId(71L)).thenReturn(1L);
-        saveParticipant();
 
-        assertThat(service.joinCooperativeMission(15L, TEAM_TOKEN).created()).isTrue();
-        verify(participants).save(any());
+        error("COOPERATIVE_MISSION_ALREADY_COMPLETED");
+        verify(participants, never()).countByCooperativeMissionProgressId(any());
+        verify(participants, never()).save(any());
         assertThat(progress.getCurrentStep()).isEqualTo(1);
     }
 
@@ -168,14 +171,15 @@ class JoinCooperativeMissionServiceTest {
         when(participants.countByCooperativeMissionProgressId(71L)).thenReturn(5L);
         saveParticipant();
 
-        var response = service.joinCooperativeMission(15L, TEAM_TOKEN);
+        var response = service.joinCooperativeMission(15L, joinRequest);
 
         var captor = ArgumentCaptor.forClass(CooperativeMissionParticipant.class);
         var order = inOrder(users, progresses, participants);
         order.verify(users).findByIdForUpdate(15L);
         order.verify(progresses).findByTeamTokenForUpdate(TEAM_TOKEN);
         order.verify(participants).findByCooperativeMissionProgressIdAndUserId(71L, 15L);
-        order.verify(participants).findAllByUserIdAndMissionId(15L, 31L);
+        // 완료 기록 확인과 다른 팀 중복 참가 확인에서 한 번씩 조회한다
+        order.verify(participants, times(2)).findAllByUserIdAndMissionId(15L, 31L);
         order.verify(participants).countByCooperativeMissionProgressId(71L);
         order.verify(participants).save(captor.capture());
         var saved = captor.getValue();
@@ -184,6 +188,8 @@ class JoinCooperativeMissionServiceTest {
         assertThat(saved.getParticipantRole()).isEqualTo(ParticipantRole.MEMBER);
         assertThat(saved.getParticipantStatus()).isEqualTo(ParticipantStatus.PENDING);
         assertThat(saved.getJoinedAt()).isNull();
+        // 처음 합류하는 사용자의 미션 장소를 방문 기록으로 남긴다
+        verify(visits).recordIfAbsent(user, saved.getCooperativeMissionProgress().getCooperativeMission().getLocation());
         assertThat(response.participantId()).isEqualTo(81L);
         assertThat(response.participantStatus()).isEqualTo("PENDING");
         assertThat(response.created()).isTrue();
@@ -194,7 +200,33 @@ class JoinCooperativeMissionServiceTest {
         ready(1);
         var failure = new IllegalStateException("참가자 저장 실패");
         when(participants.save(any())).thenThrow(failure);
-        assertThatThrownBy(() -> service.joinCooperativeMission(15L, TEAM_TOKEN)).isSameAs(failure);
+        assertThatThrownBy(() -> service.joinCooperativeMission(15L, joinRequest)).isSameAs(failure);
+    }
+
+    @Test
+    void 처음합류하는_반경밖_사용자는_참가자를_만들지_않는다() {
+        ready(1);
+        // 미션 장소(33.3, 126.3, 반경 50m)에서 북쪽으로 약 1.1km 떨어진 위치
+        var far = new com.jamkkanjeju.server.domain.cooperativemission.dto.JoinCooperativeMissionRequest(TEAM_TOKEN, 33.31, 126.3);
+        assertThatThrownBy(() -> service.joinCooperativeMission(15L, far))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        exception -> assertThat(exception.getErrorCode().code()).isEqualTo("COOPERATIVE_JOIN_LOCATION_NOT_VISITED"));
+        verify(participants, never()).countByCooperativeMissionProgressId(any());
+        verify(participants, never()).save(any());
+        verifyNoInteractions(visits);
+    }
+
+    @Test
+    void 대상팀의_기존참가자는_반경밖에서도_위치를_검사하지_않고_반환한다() {
+        var progress = ready(2);
+        var saved = participant(user, progress, ParticipantStatus.ACCEPTED, ParticipantRole.MEMBER);
+        ReflectionTestUtils.setField(saved, "id", 81L);
+        when(participants.findByCooperativeMissionProgressIdAndUserId(71L, 15L)).thenReturn(Optional.of(saved));
+        var far = new com.jamkkanjeju.server.domain.cooperativemission.dto.JoinCooperativeMissionRequest(TEAM_TOKEN, 33.31, 126.3);
+        assertThat(service.joinCooperativeMission(15L, far).created()).isFalse();
+        verify(participants, never()).save(any());
+        // 기존 참가자 반환에서는 방문 기록을 만들지 않는다
+        verifyNoInteractions(visits);
     }
 
     /** 사용자와 팀 토큰에 해당하는 진행 중인 대상 팀을 준비한다. */
@@ -224,7 +256,7 @@ class JoinCooperativeMissionServiceTest {
 
     /** 서비스 오류 코드를 확인한다. */
     private void error(String code) {
-        assertThatThrownBy(() -> service.joinCooperativeMission(15L, TEAM_TOKEN))
+        assertThatThrownBy(() -> service.joinCooperativeMission(15L, joinRequest))
                 .isInstanceOfSatisfying(BusinessException.class,
                         exception -> assertThat(exception.getErrorCode().code()).isEqualTo(code));
     }

@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useBackDismiss } from '@shared/lib/backNavigation';
 
 /** 기존 중앙 확인 모달의 디자인과 동작을 공유한다. */
 export function ConfirmModal({
@@ -21,6 +22,10 @@ export function ConfirmModal({
 }) {
   const [visible, setVisible] = useState(false);
   const titleId = useId();
+  // 하드웨어 뒤로가기는 "취소"와 같다. 처리 중에는 닫지 않고 뒤로가기도 삼킨다
+  useBackDismiss(() => {
+    if (!pending) onCancel();
+  });
   useEffect(() => {
     const frame = requestAnimationFrame(() => setVisible(true));
     return () => cancelAnimationFrame(frame);

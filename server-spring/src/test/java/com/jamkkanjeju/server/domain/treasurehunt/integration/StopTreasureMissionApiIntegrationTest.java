@@ -115,7 +115,7 @@ class StopTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport 
     }
 
     @Test
-    void 반복중단은_거절하고_재시작은_동일ID로_새보물을_만들되_보상이력을_유지한다() throws Exception {
+    void 반복중단과_중단후_시작은_거절하고_완료상태와_보상이력을_유지한다() throws Exception {
         Data d = data(4);
         discover(d, 4);
         reload();
@@ -126,17 +126,15 @@ class StopTreasureMissionApiIntegrationTest extends MySqlIntegrationTestSupport 
         error(stop(d), 404, "TREASURE_MISSION_PROGRESS_NOT_FOUND", "보물찾기 미션 진행도를 찾을 수 없습니다.");
         reload();
         assertThat(snapshot(d)).isEqualTo(completed);
+        // 중단한 미션은 완료한 미션이므로 다시 시작할 수 없다. 요청 좌표(10, 10)의 장소를 미션에 연결해 실제 요청과 같게 보낸다.
+        jdbc.update("update treasure_mission set location_id=? where mission_id=?", d.location().getId(), d.mission().getMissionId());
         mvc.perform(post("/api/v2/treasure-missions/{id}/progress", d.mission().getMissionId())
                         .header("Authorization", bearer(d.user())).param("latitude", "10").param("longitude", "10"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.treasureMissionProgressId").value(d.progress().getId()))
-                .andExpect(jsonPath("$.treasureCount").value(3))
-                .andExpect(jsonPath("$.treasureItems[*].isFound").value(org.hamcrest.Matchers.contains(false, false, false)));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TREASURE_MISSION_ALREADY_COMPLETED"));
         reload();
-        assertThat(progress(d).getMissionStatus()).isEqualTo(MissionProgressStatus.IN_PROGRESS);
-        assertThat(progress(d).getCompletedAt()).isNull();
-        assertThat(progress(d).getFoundItemCount()).isZero();
-        assertThat(itemRows(d)).hasSize(3);
+        assertThat(progress(d).getMissionStatus()).isEqualTo(MissionProgressStatus.COMPLETED);
+        assertThat(snapshot(d)).isEqualTo(completed);
         assertThat(rewardRows(d)).isEqualTo(rewardBefore);
     }
 

@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const m = vi.hoisted(() => ({ current: null as any, requestAuthReissue: vi.fn(), clearLoginSession: vi.fn(), notifyApiError: vi.fn() }));
 vi.mock('@sentry/nextjs', () => ({ withScope: vi.fn() }));
-vi.mock('@packages/shared', () => ({ notifyApiError: m.notifyApiError }));
+vi.mock('@packages/shared', () => ({
+  notifyApiError: m.notifyApiError,
+  // 점검·서비스 중단 분기는 이 테스트의 대상이 아니다. 평상시 값으로 고정한다
+  isServiceUnavailable: () => false,
+  isMaintenanceActive: () => false,
+  isMaintenanceAllowedRequest: () => true,
+}));
 vi.mock('../auth/session', () => ({ isLogoutInProgress: () => false, readLoginSession: () => m.current, clearLoginSession: m.clearLoginSession }));
 vi.mock('../auth/reissueToken', () => ({ requestAuthReissue: m.requestAuthReissue }));
 const session = { accessToken: 'old', tokenType: 'Bearer', expiresAt: 0, loginUser: { id: 4, role: 'ADMIN' } };

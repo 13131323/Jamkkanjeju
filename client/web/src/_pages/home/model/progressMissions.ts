@@ -22,9 +22,9 @@ const COOPERATIVE: GeneratedApi.AppHomeSchemasMissionType = 'COOPERATIVE';
  * - `TREASURE`    — totalStep = 미션 소개 단계(step_detail) 수 = 3, currentStep = 진행도의 current_step.
  *   마이페이지의 같은 자리(`ProgressMissionResponse`)는 이 값을 "찾은 보물 수"라고 설명해 0부터 셀 수
  *   있으므로 0도 유효한 값으로 둔다. 분모는 어느 쪽이든 3이다(shared TREASURE_TARGET_COUNT).
- * - `COOPERATIVE` — totalStep = 4, currentStep = `COOP_STEP`(1 초대 · 2 역할 배정 · 3 미션 · 4 완료).
- *   **4는 완료 화면이다**(app/src/utils/coopStep.ts가 4를 complete로 보낸다). 즉 이 유형만
- *   `currentStep === totalStep`이 "끝난 미션"을 뜻한다 — 한 규칙을 세 유형에 그대로 쓰면
+ * - `COOPERATIVE` — totalStep = 미션 소개 단계 수(4), currentStep = `COOP_STEP`(1 초대·역할 배정 · 2 수행 · 3 완료).
+ *   **3은 완료 화면이다**(app/src/utils/coopStep.ts가 3을 complete로 보낸다). 즉 이 유형만
+ *   분모와 무관하게 `COOP_STEP.COMPLETE` 이상이 "끝난 미션"을 뜻한다 — 한 규칙을 세 유형에 그대로 쓰면
  *   문화 미션의 마지막 문제를 숨기거나 협동 미션의 완료 건을 남기게 된다.
  */
 export function selectVisibleProgressMissions(missions: GeneratedApi.ProgressMission[]): GeneratedApi.ProgressMission[] {
