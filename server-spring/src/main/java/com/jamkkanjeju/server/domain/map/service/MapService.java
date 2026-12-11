@@ -115,7 +115,7 @@ public class MapService {
 
         // 4. 응답 형식 분기 (간소 응답에서는 상세 정보 조회·계산을 생략한다)
         if (request.isClustered()) {
-            return clusteredContents(locations, locationIds, viewport);
+            return clusteredContents(userId, locations, locationIds, viewport);
         }
 
         List<RoadGuestbook> roadGuestbooks = roadGuestbookRepository
@@ -367,9 +367,9 @@ public class MapService {
         };
     }
 
-    /** 상세 콘텐츠를 조회하지 않고 장소·미션 참조와 길바닥 방명록 좌표로 간소 응답을 만든다. */
-    private GetClusteredMapContentsResponse clusteredContents(List<Location> locations, List<Long> locationIds,
-                                                              MapViewport viewport) {
+    /** 상세 콘텐츠를 조회하지 않고 장소·미션 참조·쿠폰 사용처 여부와 길바닥 방명록 좌표로 간소 응답을 만든다. */
+    private GetClusteredMapContentsResponse clusteredContents(Long userId, List<Location> locations,
+                                                              List<Long> locationIds, MapViewport viewport) {
         List<Position> roadGuestbooks = roadGuestbookRepository.findPositionsByBounds(
                 viewport.minLatitude(), viewport.maxLatitude(), viewport.minLongitude(), viewport.maxLongitude(),
                 GuestbookStatus.ACTIVE);
@@ -384,8 +384,11 @@ public class MapService {
                 LocationMissionReference::getLocationId,
                 reference -> reference.getMissionId() + ":" + reference.getMissionType());
 
+        // 넓은 범위라 장소 ID 목록 대신 사용자의 쿠폰 사용처 ID만 한 번 조회하여 대조한다
+        Set<Long> couponLocationIds = new HashSet<>(acquiredCouponRepository.findCouponLocationIdsByUserId(userId));
         List<GetClusteredMapContentsResponse.LocationInfo> items = locations.stream()
-                .map(location -> GetClusteredMapContentsResponse.LocationInfo.of(location, missions.get(location.getId())))
+                .map(location -> GetClusteredMapContentsResponse.LocationInfo.of(location,
+                        missions.get(location.getId()), couponLocationIds.contains(location.getId())))
                 .toList();
         return GetClusteredMapContentsResponse.of(items, roadGuestbooks);
     }

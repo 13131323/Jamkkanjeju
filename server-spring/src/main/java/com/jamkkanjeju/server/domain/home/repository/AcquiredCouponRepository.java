@@ -40,4 +40,14 @@ public interface AcquiredCouponRepository extends JpaRepository<AcquiredCoupon, 
      */
     @EntityGraph(attributePaths = "coupon.location")
     List<AcquiredCoupon> findAllByUserIdAndCouponLocationIdIn(Long userId, Collection<Long> locationIds);
+
+    /**
+     * 결과: 사용자({@code userId})가 획득한 쿠폰의 사용처 장소 ID 목록이다. 사용 완료한 쿠폰도 포함하며 중복 없이 반환한다.
+     * 사용처 장소가 없는 쿠폰은 제외하고, 결과가 없으면 빈 목록이다. 엔티티는 로딩하지 않는다.
+     * 사용: 지도 홈 조회({@code GET /api/v2/map/contents}) 간소 응답의 {@code locations[].hasReceivedCoupon}을 구성한다.
+     * 간소 응답은 제주 전역을 조회하므로 장소 ID 목록 대신 사용자 기준으로 한 번만 조회한다.
+     */
+    @Query("select distinct c.location.id from AcquiredCoupon a join a.coupon c "
+            + "where a.id.userId = :userId and c.location is not null")
+    List<Long> findCouponLocationIdsByUserId(@Param("userId") Long userId);
 }

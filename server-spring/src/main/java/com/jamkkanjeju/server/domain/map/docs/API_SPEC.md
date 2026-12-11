@@ -179,6 +179,7 @@ Status Code : `200 OK`
 | `locations[].longitude` | number | 장소 경도 |
 | `locations[].missionId` | integer \| null | 장소에 연결된 활성 미션의 공통 미션 ID. 없으면 null |
 | `locations[].missionType` | string \| null | 활성 미션 유형. `TREASURE` 또는 `COOPERATIVE`. 없으면 null |
+| `locations[].hasReceivedCoupon` | boolean | 현재 사용자가 획득한 쿠폰의 사용처인지 여부. 사용 완료한 쿠폰도 포함한다 |
 | `roadGuestbooks` | object[] | 같은 확장 범위 안의 길바닥 방명록 목록. 없으면 빈 배열 |
 | `roadGuestbooks[].id` | integer | 길바닥 방명록 ID |
 | `roadGuestbooks[].latitude` | number | 길바닥 방명록 위도 |
@@ -192,21 +193,24 @@ Status Code : `200 OK`
       "latitude": 33.4582,
       "longitude": 126.9331,
       "missionId": 301,
-      "missionType": "TREASURE"
+      "missionType": "TREASURE",
+      "hasReceivedCoupon": true
     },
     {
       "id": 102,
       "latitude": 33.4561,
       "longitude": 126.9295,
       "missionId": 401,
-      "missionType": "COOPERATIVE"
+      "missionType": "COOPERATIVE",
+      "hasReceivedCoupon": false
     },
     {
       "id": 103,
       "latitude": 33.4518,
       "longitude": 126.9252,
       "missionId": null,
-      "missionType": null
+      "missionType": null,
+      "hasReceivedCoupon": false
     }
   ],
   "roadGuestbooks": [
@@ -219,7 +223,7 @@ Status Code : `200 OK`
 }
 ```
 
-간소 응답에서는 장소 이름·거리·예상 시간·미션 상세 객체·방명록 수·이미지·수령 쿠폰·길바닥 방명록 상세 필드를 반환하지 않는다. 해당 필드를 null로 나열하는 것이 아니라 응답에서 제외한다. 미션이 없는 장소의 `missionId`와 `missionType`은 둘 다 null로 유지한다.
+간소 응답에서는 장소 이름·거리·예상 시간·미션 상세 객체·방명록 수·이미지·수령 쿠폰 목록·길바닥 방명록 상세 필드를 반환하지 않는다. 축소 지도의 쿠폰 사용처 표시는 `hasReceivedCoupon`으로 판단한다. 해당 필드를 null로 나열하는 것이 아니라 응답에서 제외한다. 미션이 없는 장소의 `missionId`와 `missionType`은 둘 다 null로 유지한다.
 
 두 응답 모두 조회 결과가 없으면 `locations`와 `roadGuestbooks`를 빈 배열로 반환하며, 결과 없음 자체는 오류가 아니다.
 

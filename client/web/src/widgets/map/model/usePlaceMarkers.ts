@@ -11,7 +11,14 @@ import type { Bounds, Coordinates } from '@shared/config/geo';
 import { addPlaceMarkerBadge, createClusterElement, createPlaceMarkerElement, type ClusterColorScheme } from './markerElements';
 import { DETAIL_ENTRY_LEVEL, WIDE_SPLIT_ENTRY_LEVEL, type MapZoomTier } from './useMapZoomTier';
 import { selectPlaceCoupon } from './placeCouponSelection';
-import { usePlaceGroups } from './usePlaceGroups';
+import { usePlaceGroups, type PlaceCluster } from './usePlaceGroups';
+
+// wideSplit(6~7) 원마커 색 — 보물찾기=초록, 협동미션=노랑, 쿠폰 사용처=연분홍
+const CLUSTER_COLOR_BY_KIND: Record<PlaceCluster['missionType'], ClusterColorScheme> = {
+  treasure: 'tertiary',
+  coop: 'sunny-yellow',
+  coupon: 'light-pink',
+};
 
 const iconTreasureSrc = iconTreasureAsset.src;
 const iconCollaborationSrc = iconCollaborationAsset.src;
@@ -36,6 +43,7 @@ function clusterSize(level: number): number {
 function wideColorScheme(filter: PlaceFilter): ClusterColorScheme {
   if (filter === 'treasure') return 'tertiary';
   if (filter === 'coop') return 'sunny-yellow';
+  if (filter === 'coupon') return 'light-pink';
   return 'primary';
 }
 
@@ -138,7 +146,7 @@ export function usePlaceMarkers(
       const size = clusterSize(level);
 
       for (const cluster of result.clusters) {
-        const colorScheme = cluster.missionType === 'treasure' ? 'tertiary' : 'sunny-yellow';
+        const colorScheme = CLUSTER_COLOR_BY_KIND[cluster.missionType];
         specs.push({
           key: `split:${cluster.key}`,
           signature: JSON.stringify([cluster.coords.lat, cluster.coords.lng, cluster.count, size, colorScheme]),

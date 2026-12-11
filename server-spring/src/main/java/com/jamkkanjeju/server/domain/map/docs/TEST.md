@@ -483,3 +483,39 @@
 - 앱 컨테이너 재빌드·기동 후 health UP을 확인했다. 기동 전후 기존 사진 값이 같고 TTL이 초기화되지 않고 감소한 것을 확인했다.
 - 기동 작업의 잠금이 정상 해제됐고 DB 장소 1,528개에 대한 캐시 키가 준비됐다. 실제 이 확인에서는 목록 및 개별 사진 API를 사용했다. 장소 데이터는 그대로 1,528개다.
 - 공통 MySQL 통합 테스트 설정에서 app.location-image-cache.warmup-enabled=false로 기동 작업을 비활성화한다. ApplicationContextRunner 두 테스트로 운영 기본 활성화·테스트 비활성화를 확인했다.
+
+# 지도 홈 간소 응답 쿠폰 사용처 여부 추가 테스트 계획
+
+- 상태: **완료**
+- 실행일: 2026-12-11
+- 전체 결과: 백엔드 단위 2개·통합 1개 추가 통과, 지도 도메인 전체 196개 통과. 프론트 추가 8개 포함 관련 56개 통과, 타입 검사 통과.
+- 대상 API: `GET /api/v2/map/contents` (`isClustered=true`)
+- 기준 문서: `API_SPEC.md`, `BUISNESS_RULE.md`
+
+## 진행 방식
+
+| 구분 | 방법 |
+| --- | --- |
+| 단위 테스트 | `GetMapContentsCouponResponseTest`에서 간소 응답 장소 변환이 쿠폰 사용처 여부를 그대로 유지하고, 미션이 없어도 함께 반환하는지 검증한다. |
+| 통합 테스트 | `GetMapContentsCouponApiIntegrationTest`에서 실제 JWT·임시 MySQL로 본인의 미사용·사용 완료 쿠폰 사용처는 true, 다른 사용자만 획득했거나 아무도 획득하지 않은 쿠폰의 사용처·쿠폰 없는 장소는 false인지 검증한다. 같은 장소에 대해 상세 응답 receivedCoupons 존재 여부와 간소 응답 hasReceivedCoupon이 일치하고, 간소 응답에 쿠폰 목록 필드가 없는지 함께 확인한다. |
+| 프론트 검증 | `usePlaceGroups.test.ts`에서 축소 티어의 원마커 구성을 검증한다. wideSplit은 전체·쿠폰 필터에서 쿠폰 사용처를 연분홍 원으로 분리하고 보물찾기·협동 필터에서는 해당 미션 원에 세며, wide는 미션 장소와 쿠폰 사용처를 한 원에 함께 센다. 미션·쿠폰이 모두 없는 장소는 제외한다. `types.test.ts`에서 필드가 없는 응답을 false로 변환하는지 확인한다. |
+
+단위 테스트 → 통합 테스트 → 지도 도메인 기존 테스트 회귀 → 관련 프론트 테스트·타입 검사 순으로 확인한다. 개발 DB는 변경하지 않으며 임시 DB는 종료 시 제거한다.
+
+## 결과
+
+| 테스트 | 검증 내용 | 개수 | 결과 |
+| --- | --- | --- | --- |
+| `GetMapContentsCouponResponseTest` | 간소 응답 장소 변환의 쿠폰 사용처 여부 true/false 유지, 미션 없음 | 2 | 통과 |
+| `GetMapContentsCouponApiIntegrationTest` | 본인 미사용·사용 완료 쿠폰 사용처 true, 타 사용자·미획득·쿠폰 없음 false, 상세 응답과 일치, 간소 응답 쿠폰 목록 제외 | 1 | 통과 |
+| 지도 도메인 기존 테스트 | `domain.map` 전체 회귀 | 196 | 통과 |
+| `usePlaceGroups.test.ts` | wideSplit 필터별 원 종류, wide 미션·쿠폰 합산, 대상 없는 장소 제외 | 6 | 통과 |
+| `types.test.ts` | 쿠폰 사용처 여부 변환, 필드 없음 false | 2 | 통과 |
+| 프론트 타입 검사 | `tsc --noEmit` | - | 통과 |
+
+## 발견하고 수정한 점
+
+- 축소 지도(레벨 6~9)가 쓰는 간소 응답에 쿠폰 정보가 없어 '쿠폰 사용처' 필터가 축소 상태에서 항상 비어 있었다. 간소 응답에 hasReceivedCoupon을 추가하고 사용자의 쿠폰 사용처 장소 ID를 한 번만 조회하도록 했다.
+- 프론트의 축소 티어 원 구성 로직을 훅에서 순수 함수(buildWideSplitClusters·buildWideGroups)로 분리하여 테스트했다. 동작은 바꾸지 않았다.
+- 기존 통합 테스트의 간소 응답 쿠폰 목록 제외 검증은 그대로 유지했다. 새 필드명이 기존 검사 문자열과 겹치지 않아 수정하지 않았다.
+- 실제 MySQL 임시 DB에서 검증했고 테스트 종료 시 임시 DB를 제거했다. 개발 DB는 변경하지 않았다.

@@ -111,13 +111,15 @@ export function createContentPinElement(imageSrc?: string, size = 36, circularIm
 }
 
 // 대분류 원마커 색상 종류 — wide 티어(8~9)는 항상 primary, wideSplit 티어(6~7)는 보물찾기=tertiary/협동미션=sunny-yellow (19지도phase3 이후 요청사항)
-export type ClusterColorScheme = 'primary' | 'tertiary' | 'sunny-yellow';
+// 쿠폰 사용처는 wideSplit에서 연분홍(light-pink)으로 따로 묶는다. wide에서는 primary 원에 함께 센다.
+export type ClusterColorScheme = 'primary' | 'tertiary' | 'sunny-yellow' | 'light-pink';
 
 // 사용자 지정 리터럴 hex(디자인 토큰과 무관하게 고정) — 검정=primary/초록=tertiary/노랑=sunny-yellow
 const CLUSTER_OUTER_CLASS: Record<ClusterColorScheme, string> = {
   primary: 'bg-[#7C6E5E]/70',
   tertiary: 'bg-[#CBE7B1]/70',
   'sunny-yellow': 'bg-[#FFF2CF]/70',
+  'light-pink': 'bg-[#FFD9E2]/70',
 };
 
 // closest-side 필수 — 기본값(farthest-corner)은 잘려 안 보이는 정사각형 모서리까지 반경을 잡아서,
@@ -126,6 +128,7 @@ const CLUSTER_INNER_GRADIENT: Record<ClusterColorScheme, string> = {
   primary: 'radial-gradient(circle closest-side, #2A2621, #63584B)',
   tertiary: 'radial-gradient(circle closest-side, #77BE36, #B0DA8B)',
   'sunny-yellow': 'radial-gradient(circle closest-side, #FFD666, #FFE8A3)',
+  'light-pink': 'radial-gradient(circle closest-side, #FF9DB5, #FFC4D2)',
 };
 
 // MapMainScreen.tsx의 ClusterMarker 레이아웃 기반 — 대분류 원마커. 외부 원은 반투명 단색, 내부 원은 중심→바깥 그라데이션.

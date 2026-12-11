@@ -37,7 +37,12 @@ export type ClusteredPlaceLocation = {
   coords: Coordinates;
   missionId: number | null;
   missionType: MapMissionType | null;
+  /** 현재 사용자가 획득한 쿠폰의 사용처인지(사용 완료 포함). 축소 지도의 쿠폰 사용처 원마커에 쓴다 */
+  hasReceivedCoupon: boolean;
 };
+
+// 서버 간소 응답에 추가된 필드. 생성 타입(orval)은 예전 openapi.json 기준이라 아직 없어 여기서만 넓힌다.
+type ClusteredLocationResponseWithCoupon = GeneratedApi.ClusteredLocationResponse & { hasReceivedCoupon?: boolean };
 
 function toMission(mission: GeneratedApi.MapMissionResponse | null | undefined, type: MapMissionType): PlaceLocationMission | null {
   if (!mission) return null;
@@ -64,11 +69,12 @@ export function toPlaceLocation(location: MapContentsLocation): PlaceLocation {
   };
 }
 
-export function toClusteredPlaceLocation(location: GeneratedApi.ClusteredLocationResponse): ClusteredPlaceLocation {
+export function toClusteredPlaceLocation(location: ClusteredLocationResponseWithCoupon): ClusteredPlaceLocation {
   return {
     id: location.id,
     coords: { lat: location.latitude, lng: location.longitude },
     missionId: location.missionId ?? null,
     missionType: (location.missionType as MapMissionType | null | undefined) ?? null,
+    hasReceivedCoupon: location.hasReceivedCoupon ?? false,
   };
 }

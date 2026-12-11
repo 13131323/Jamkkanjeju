@@ -126,4 +126,34 @@ class GetMapContentsCouponApiIntegrationTest extends MySqlIntegrationTestSupport
         em.flush();
         assertThat(request(current, true)).doesNotContain("receivedCoupons", "couponId", "usedAt");
     }
+
+    @Test
+    void 간소_응답은_본인_획득_쿠폰의_사용처만_true이고_상세_응답과_일치한다() throws Exception {
+        User current = persist(user(null, "map-coupon-flag-current@example.com"));
+        User other = persist(user(null, "map-coupon-flag-other@example.com"));
+        Location unused = persist(location(null, 9_000_000_121L));
+        Location used = persist(location(null, 9_000_000_122L));
+        Location othersOnly = persist(location(null, 9_000_000_123L));
+        Location notAcquired = persist(location(null, 9_000_000_124L));
+        Location noCoupon = persist(location(null, 9_000_000_125L));
+        acquire(current, persist(Coupon.builder().location(unused).couponPrice(1000).build()));
+        persist(AcquiredCoupon.builder().user(current).coupon(persist(Coupon.builder().location(used).couponPrice(1000).build()))
+                .acquiredAt(TIME).usedAt(TIME).build());
+        acquire(other, persist(Coupon.builder().location(othersOnly).couponPrice(1000).build()));
+        persist(Coupon.builder().location(notAcquired).couponPrice(1000).build());
+        em.flush();
+
+        String clustered = request(current, true);
+        String detail = request(current, false);
+        Map<Location, Boolean> expected = Map.of(unused, true, used, true, othersOnly, false,
+                notAcquired, false, noCoupon, false);
+        expected.forEach((location, flag) -> {
+            List<Boolean> flags = JsonPath.read(clustered, "$.locations[?(@.id == " + location.getId() + ")].hasReceivedCoupon");
+            assertThat(flags).containsExactly(flag);
+            List<Object> coupons = JsonPath.read(detail, "$.locations[?(@.id == " + location.getId() + ")].receivedCoupons");
+            assertThat(coupons).hasSize(1);
+            assertThat(coupons.getFirst() != null).isEqualTo(flag);
+        });
+        assertThat(clustered).doesNotContain("receivedCoupons");
+    }
 }

@@ -12,12 +12,12 @@ export type PlaceGroup = {
   count: number;
 };
 
-// wideSplit 티어 전용: 보물찾기/협동미션 장소를 각각 위치 기준으로 클러스터링한 결과.
+// wideSplit 티어 전용: 보물찾기/협동미션/쿠폰 사용처 장소를 각각 위치 기준으로 클러스터링한 결과.
 export type PlaceCluster = {
   key: string;
   coords: Coordinates;
   count: number;
-  missionType: 'treasure' | 'coop';
+  missionType: 'treasure' | 'coop' | 'coupon';
 };
 
 export type PlaceGroupResult =
@@ -57,10 +57,22 @@ function missionTypeOf(location: ClusteredPlaceLocation | PlaceLocation): 'treas
   return null;
 }
 
-// receivedCoupons는 detail 응답(PlaceLocation)에만 있다 — wide/wideSplit이 쓰는 클러스터 응답
-// (ClusteredPlaceLocation)엔 필드 자체가 없어 항상 false다.
+// detail 응답(PlaceLocation)은 receivedCoupons 목록으로, wide/wideSplit이 쓰는 클러스터 응답
+// (ClusteredPlaceLocation)은 hasReceivedCoupon으로 판단한다. 둘 다 사용 완료한 쿠폰도 포함한다.
 function hasReceivedCoupons(location: ClusteredPlaceLocation | PlaceLocation): boolean {
-  return 'receivedCoupons' in location && location.receivedCoupons.length > 0;
+  return 'receivedCoupons' in location ? location.receivedCoupons.length > 0 : location.hasReceivedCoupon;
+}
+
+// 축소 티어에서 원마커로 세는 장소 — 미션이 있거나 쿠폰 사용처인 장소. 둘 다 없는 장소는 detail에서만 보인다.
+function isClusterTarget(location: ClusteredPlaceLocation): boolean {
+  return location.missionType !== null || location.hasReceivedCoupon;
+}
+
+// wideSplit에서 장소가 들어갈 원 종류. detail에서 쿠폰 마커가 미션보다 우선하는 것과 맞춰, 전체·쿠폰 필터에서는
+// 쿠폰 사용처를 연분홍 원으로 먼저 뺀다. 보물찾기·협동 필터에서는 해당 미션 원에 그대로 센다.
+function clusterKindOf(location: ClusteredPlaceLocation, filter: PlaceFilter): PlaceCluster['missionType'] | null {
+  if (location.hasReceivedCoupon && (filter === 'all' || filter === 'coupon')) return 'coupon';
+  return missionTypeOf(location);
 }
 
 // 선택한 미션 유형의 장소 또는 획득 쿠폰이 있는 장소만 표시한다.
@@ -69,6 +81,26 @@ function matchesFilter(location: ClusteredPlaceLocation | PlaceLocation, filter:
   if (filter === 'all') return true;
   const type = missionTypeOf(location);
   return type === filter;
+}
+
+// wideSplit(6~7): 보물찾기·협동미션·쿠폰 사용처를 종류별로 따로 묶는다.
+export function buildWideSplitClusters(locations: ClusteredPlaceLocation[], filter: PlaceFilter): PlaceCluster[] {
+  const targets = locations.filter((location) => isClusterTarget(location) && matchesFilter(location, filter));
+  const treasure = targets.filter((location) => clusterKindOf(location, filter) === 'treasure');
+  const coop = targets.filter((location) => clusterKindOf(location, filter) === 'coop');
+  const coupon = targets.filter((location) => clusterKindOf(location, filter) === 'coupon');
+
+  return [
+    ...clusterByDistance(treasure, 'treasure-cluster').map((cluster) => ({ ...cluster, missionType: 'treasure' as const })),
+    ...clusterByDistance(coop, 'coop-cluster').map((cluster) => ({ ...cluster, missionType: 'coop' as const })),
+    ...clusterByDistance(coupon, 'coupon-cluster').map((cluster) => ({ ...cluster, missionType: 'coupon' as const })),
+  ];
+}
+
+// wide(8~9, 검은 원): 종류를 나누지 않고 미션 장소와 쿠폰 사용처를 함께 묶는다.
+export function buildWideGroups(locations: ClusteredPlaceLocation[], filter: PlaceFilter): PlaceGroup[] {
+  const targets = locations.filter((location) => isClusterTarget(location) && matchesFilter(location, filter));
+  return clusterByDistance(targets, 'wide-cluster');
 }
 
 // detail(1~5) 안에서 줌아웃할수록 미션 없는 장소를 줄여서 보여준다. id 기반 무작위 표본은 좌표를 전혀
@@ -139,21 +171,9 @@ export function usePlaceGroups(bounds: Bounds | null, filter: PlaceFilter, tier:
     }
 
     if (tier === 'wideSplit') {
-      const withMission = clusteredResult.locations.filter((location) => location.missionType !== null && matchesFilter(location, filter));
-      const treasure = withMission.filter((location) => location.missionType === 'TREASURE');
-      const coop = withMission.filter((location) => location.missionType === 'COOPERATIVE');
-
-      const clusters: PlaceCluster[] = [
-        ...clusterByDistance(treasure, 'treasure-cluster').map((cluster) => ({ ...cluster, missionType: 'treasure' as const })),
-        ...clusterByDistance(coop, 'coop-cluster').map((cluster) => ({ ...cluster, missionType: 'coop' as const })),
-      ];
-
-      return { tier: 'wideSplit', clusters, isLoading: clusteredResult.isLoading };
+      return { tier: 'wideSplit', clusters: buildWideSplitClusters(clusteredResult.locations, filter), isLoading: clusteredResult.isLoading };
     }
 
-    const withMission = clusteredResult.locations.filter((location) => location.missionType !== null && matchesFilter(location, filter));
-    const groups = clusterByDistance(withMission, 'wide-cluster');
-
-    return { tier: 'wide', groups, isLoading: clusteredResult.isLoading };
+    return { tier: 'wide', groups: buildWideGroups(clusteredResult.locations, filter), isLoading: clusteredResult.isLoading };
   }, [tier, filter, level, clusteredResult.locations, clusteredResult.isLoading, detailResult.locations, detailResult.isLoading]);
 }
