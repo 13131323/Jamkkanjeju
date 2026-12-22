@@ -1,0 +1,165 @@
+name: CI
+
+# dev 브랜치로 향하는 PR에서만 실행한다.
+# 바뀐 폴더(server-spring / client)에 해당하는 job만 돌고, 마지막 ci-result가 결과를 모은다.
+# 브랜치 보호의 필수 체크에는 ci-result 하나만 등록한다(건너뛴 job 때문에 PR이 대기 상태로 남지 않도록).
+on:
+  pull_request:
+    branches: [dev]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      server: ${{ steps.filter.outputs.server }}
+      client: ${{ steps.filter.outputs.client }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            server:
+              - 'server-spring/**'
+              - '.github/workflows/ci.yml'
+            client:
+              - 'client/**'
+              - '.github/workflows/ci.yml'
+
+  server:
+    needs: changes
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server-spring
+
+    # 통합 테스트가 실제 MySQL/Redis를 사용한다. 설정은 server-spring/compose.yaml과 맞춘다.
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root_password
+          MYSQL_DATABASE: tour
+          MYSQL_USER: tour
+          MYSQL_PASSWORD: tour_password
+          TZ: Asia/Seoul
+          LANG: C.UTF-8
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot_password --silent"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+      redis:
+        image: redis:7.4-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd="redis-cli ping"
+          --health-interval=5s
+          --health-timeout=3s
+          --health-retries=10
+
+    env:
+      MYSQL_HOST: 127.0.0.1
+      MYSQL_PORT: 3306
+      MYSQL_DATABASE: tour
+      MYSQL_USER: tour
+      MYSQL_PASSWORD: tour_password
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: 6379
+      # CI 전용 더미 값. 운영 키와 무관하다.
+      JWT_SECRET_KEY: ci-only-dummy-jwt-secret-key-ci-only-dummy-jwt-secret-key-0000
+      JWT_ACCESS_TOKEN_EXPIRATION: 30m
+      JWT_REFRESH_TOKEN_EXPIRATION: 14d
+      DEV_AUTH_ENABLED: 'false'
+      TZ: Asia/Seoul
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: server-spring/pom.xml
+
+      # 로컬 compose와 같이 함수 생성 권한을 켠다(--log-bin-trust-function-creators=1 대응).
+      - name: Configure MySQL
+        run: mysql -h 127.0.0.1 -uroot -proot_password -e "SET GLOBAL log_bin_trust_function_creators = 1;"
+
+      # 테스트가 ffmpeg 바이너리를 쓸 수 있으므로 설치해 둔다(운영 이미지에도 포함됨).
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+
+      - name: Build and test
+        run: |
+          chmod +x mvnw
+          ./mvnw -B -ntp verify
+
+  client:
+    needs: changes
+    if: needs.changes.outputs.client == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: client
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: client/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: pnpm
+          cache-dependency-path: client/pnpm-lock.yaml
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Test (app)
+        run: pnpm --filter @tamnalog/app test
+
+      - name: Test (web)
+        run: pnpm --filter @tamnalog/web exec vitest run
+
+      # env.ts가 빌드 중 필수 환경 변수를 검사하므로 CI용 더미 값을 넣는다.
+      - name: Build (web)
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:8080
+          NEXT_PUBLIC_KAKAO_MAP_KEY: ci-dummy-key
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: pnpm build:web
+
+  ci-result:
+    needs: [changes, server, client]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check results
+        run: |
+          echo "changes=${{ needs.changes.result }} server=${{ needs.server.result }} client=${{ needs.client.result }}"
+          if [[ "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" == "true" ]]; then
+            exit 1
+          fi
