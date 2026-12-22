@@ -22,7 +22,7 @@ jobs:
       server: ${{ steps.filter.outputs.server }}
       client: ${{ steps.filter.outputs.client }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -76,6 +76,8 @@ jobs:
       MYSQL_DATABASE: tour
       MYSQL_USER: tour
       MYSQL_PASSWORD: tour_password
+      # 통합 테스트(TemporaryMySqlDatabase)가 root로 임시 DB를 만든다. 위 mysql 서비스의 root 비밀번호와 같아야 한다.
+      MYSQL_ROOT_PASSWORD: root_password
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: 6379
       # CI 전용 더미 값. 운영 키와 무관하다.
@@ -86,9 +88,9 @@ jobs:
       TZ: Asia/Seoul
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -117,13 +119,13 @@ jobs:
         working-directory: client
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: client/package.json
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: pnpm
@@ -134,6 +136,11 @@ jobs:
 
       - name: Lint
         run: pnpm lint
+
+      # PNG 등 정적 파일 import 타입을 선언하는 web/next-env.d.ts는 next가 생성하는 파일이라 git에 없다.
+      # 빌드 전에 typecheck를 하므로 먼저 생성한다.
+      - name: Generate Next.js types (web)
+        run: pnpm --filter @tamnalog/web exec next typegen
 
       - name: Typecheck
         run: pnpm typecheck
