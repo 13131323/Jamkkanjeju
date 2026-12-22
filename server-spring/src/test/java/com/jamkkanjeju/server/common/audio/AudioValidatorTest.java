@@ -25,7 +25,7 @@ class AudioValidatorTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"MP3", "MPEG", "AAC", "AAC9", "M4A", "WAV", "OGG", "WEBM"})
+    @ValueSource(strings = {"MP3", "MPEG", "AAC", "AAC9", "M4A", "WAV", "OGG"})
     void 실제헤더로_형식과_저장메타데이터를_결정한다(String format) {
         AudioValidator.ValidatedAudio audio = validate(file("audioFile", audio(format)));
         String expected = format.equals("MPEG") ? "MP3" : format.equals("AAC9") ? "AAC" : format;
@@ -39,6 +39,12 @@ class AudioValidatorTest {
     @ValueSource(strings = {"GIF89a", "RIFF0000WEBP", "ftyp", "unknown"})
     void 허용하지않는_헤더는_개별형식오류다(String header) {
         assertThatThrownBy(() -> validate(file("audioFile", header.getBytes(java.nio.charset.StandardCharsets.US_ASCII))))
+                .isInstanceOf(BusinessException.class).extracting("errorCode").isEqualTo(GuestbookErrorCode.INVALID_AUDIO_FORMAT);
+    }
+
+    @Test
+    void 정상적인_WebM도_허용하지않는_형식으로_거절한다() {
+        assertThatThrownBy(() -> validate(file("audioFile", audioResource("valid.webm"))))
                 .isInstanceOf(BusinessException.class).extracting("errorCode").isEqualTo(GuestbookErrorCode.INVALID_AUDIO_FORMAT);
     }
 

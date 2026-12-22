@@ -74,8 +74,6 @@ public class AudioValidator {
         if (matches(data, 0, "ID3")) return AudioFormat.MP3;
         if (matches(data, 0, "RIFF") && matches(data, 8, "WAVE")) return AudioFormat.WAV;
         if (matches(data, 0, "OggS")) return AudioFormat.OGG;
-        if (data.length >= 4 && (data[0] & 0xff) == 0x1a && (data[1] & 0xff) == 0x45
-                && (data[2] & 0xff) == 0xdf && (data[3] & 0xff) == 0xa3) return AudioFormat.WEBM;
         if (data.length >= 12 && matches(data, 4, "ftyp")) return AudioFormat.M4A;
         return null;
     }
@@ -94,7 +92,7 @@ public class AudioValidator {
     /** 실제 형식에 맞춰 Blob에 설정하는 확장자와 Content-Type이다. */
     public enum AudioFormat {
         MP3(".mp3", "audio/mpeg"), M4A(".m4a", "audio/mp4"), AAC(".aac", "audio/aac"),
-        WAV(".wav", "audio/wav"), OGG(".ogg", "audio/ogg"), WEBM(".webm", "audio/webm");
+        WAV(".wav", "audio/wav"), OGG(".ogg", "audio/ogg");
 
         private final String extension;
         private final String contentType;

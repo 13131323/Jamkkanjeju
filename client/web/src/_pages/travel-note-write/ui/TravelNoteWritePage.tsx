@@ -108,8 +108,8 @@ const MAX_PHOTO_FILE_SIZE_BYTES = 10_000_000; // 10MB(10,000,000바이트)
 const MAX_SOUND_FILE_SIZE_BYTES = 10_000_000; // 10MB(10,000,000바이트)
 
 // 오디오 MIME 타입은 기기·브라우저마다 보고값이 갈려(특히 m4a/aac) 확장자도 함께 본다.
-const ACCEPTED_SOUND_TYPES = ['audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/x-aac', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/webm'];
-const ACCEPTED_SOUND_EXTENSIONS = ['.mp3', '.m4a', '.aac', '.wav', '.ogg', '.webm'];
+const ACCEPTED_SOUND_TYPES = ['audio/mpeg', 'audio/mp3', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/x-aac', 'audio/wav', 'audio/x-wav', 'audio/ogg'];
+const ACCEPTED_SOUND_EXTENSIONS = ['.mp3', '.m4a', '.aac', '.wav', '.ogg'];
 
 function isAcceptedSoundFile(file: File): boolean {
   if (ACCEPTED_SOUND_TYPES.includes(file.type)) return true;
@@ -486,7 +486,7 @@ function UploadInfo({ kind }: { kind: 'photo' | 'sound' }) {
       {open ? (
         <div id={`upload-info-${kind}`} role="note" aria-label={label}
           className="bg-cool-neutral-white border-cool-neutral-200 text-label-sm text-cool-neutral-700 absolute top-full -left-24 z-30 mt-1 w-64 max-w-[80vw] rounded-xl border px-3 py-2.5 leading-relaxed shadow-lg">
-          <p>{kind === 'photo' ? '허용 확장자: JPG, JPEG, PNG, WebP' : '허용 확장자: MP3, M4A, AAC, WAV, OGG, WebM'}</p>
+          <p>{kind === 'photo' ? '허용 확장자: JPG, JPEG, PNG, WebP' : '허용 확장자: MP3, M4A, AAC, WAV, OGG'}</p>
           <p>파일당 최대 10MB</p>
           {kind === 'sound' ? <p>재생 시간은 최대 30초까지 가능해요.</p> : null}
         </div>
@@ -617,7 +617,7 @@ function SoundTabContent({ sounds, selectedId, onSelect, onAddSounds }: { sounds
           파일에서 가져오기
         </button>
       </div>
-      <input ref={inputRef} type="file" accept="audio/mpeg,audio/mp4,.m4a,audio/aac,audio/wav,audio/ogg,audio/webm" multiple onChange={handleFilesChange} className="hidden" />
+      <input ref={inputRef} type="file" accept="audio/mpeg,audio/mp4,.m4a,audio/aac,audio/wav,audio/ogg" multiple onChange={handleFilesChange} className="hidden" />
       {sounds.length === 0 ? <p className="text-label-md text-cool-neutral-400">아직 가져온 소리가 없어요</p> : null}
       <div className="flex flex-col gap-4">
         {sounds.map((sound) => (
@@ -1136,7 +1136,7 @@ export function TravelNoteWritePage() {
     const newSounds: SoundItem[] = [];
     for (const file of files) {
       if (!isAcceptedSoundFile(file)) {
-        showToast('MP3·M4A·AAC·WAV·OGG·WebM 파일만 추가할 수 있어요');
+        showToast('MP3·M4A·AAC·WAV·OGG 파일만 추가할 수 있어요');
         continue;
       }
       if (file.size > MAX_SOUND_FILE_SIZE_BYTES) {

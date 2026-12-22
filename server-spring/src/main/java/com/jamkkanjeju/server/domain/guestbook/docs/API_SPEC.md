@@ -60,7 +60,7 @@ Content-Type : `multipart/form-data`
 | `visitedAt` | string | 필수 | 기록할 방문 날짜. `yyyy-MM-dd` 형식 |
 | `imageFile` | file | 선택 | 이미지 파일 한 개. JPEG(`.jpg`, `.jpeg`)·PNG(`.png`)·WebP(`.webp`), 최대 10MB(10,000,000바이트). 첨부한다면 비어 있지 않고 정상적으로 읽을 수 있어야 함 |
 | `contentWriting` | string | 선택 | 글 내용. 최대 500자 |
-| `audioFile` | file | 선택 | 오디오 파일 한 개. MP3·M4A·AAC·WAV·OGG·WebM, 최대 10MB(10,000,000바이트)·재생 시간 30초 이하. 비어 있지 않고 정상적으로 읽을 수 있어야 함 |
+| `audioFile` | file | 선택 | 오디오 파일 한 개. MP3·M4A·AAC·WAV·OGG, 최대 10MB(10,000,000바이트)·재생 시간 30초 이하. 비어 있지 않고 정상적으로 읽을 수 있어야 함 |
 | `audioTitle` | string | 선택 | 사용자가 입력한 오디오 제목. 최대 20자. 제목 없이 오디오만 첨부할 수 있으며, 오디오가 없으면 제목은 저장하지 않음 |
 | `contentWeather` | string | 선택 | 날씨 정보. 최대 20자 |
 | `contentTemperatureCelsius` | number | 선택 | 섭씨 기온. -999.9 이상 999.9 이하, 소수 첫째 자리까지 허용 |
@@ -234,7 +234,7 @@ Status Code : `400 Bad Request`
 
 Status Code : `400 Bad Request`
 
-실제 파일 형식이 MP3, M4A, AAC, WAV, OGG, WebM이 아니거나 오디오 형식을 판별할 수 없는 경우
+실제 파일 형식이 MP3, M4A, AAC, WAV, OGG가 아니거나 오디오 형식을 판별할 수 없는 경우
 
 ```json
 {

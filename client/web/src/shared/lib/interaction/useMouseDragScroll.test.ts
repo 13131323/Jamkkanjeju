@@ -5,6 +5,8 @@ import { useMouseDragScroll } from './useMouseDragScroll';
 vi.mock('react', () => ({ useRef: (current: unknown) => ({ current }) }));
 
 function setup() {
+  // React를 mock하고 훅 로직만 검증하는 테스트라 컴포넌트 밖 호출이 의도된 것이다.
+  // eslint-disable-next-line react-hooks/rules-of-hooks
   const hook = useMouseDragScroll();
   let captured = false;
   const element = {
