@@ -1,6 +1,6 @@
 name: CD Web
 
-# main(운영)에 web 관련 변경이 push되면 이미지를 빌드해 GHCR에 올리고, VM의 frontend 컨테이너만 교체한다.
+# main(운영)에 web 관련 변경이 push되면 이미지를 빌드해 GHCR에 올리고, App Service(jamkkanjeju-web)의 컨테이너를 교체한다.
 on:
   push:
     branches: [main]
@@ -17,14 +17,21 @@ on:
 permissions:
   contents: read
   packages: write
+  # Azure OIDC 로그인용 토큰 발급
+  id-token: write
 
 concurrency:
   group: deploy-frontend
   cancel-in-progress: false
 
 env:
-  SERVICE: frontend
   IMAGE_SUFFIX: jamkkanjeju-web
+  AZURE_RESOURCE_GROUP: jankkan-jeju-rg
+  AZURE_WEBAPP_NAME: jamkkanjeju-web
+  HEALTH_URL: https://jamkkanjeju-web.azurewebsites.net/
+  # 프론트와 백엔드 주소가 달라 브라우저가 백엔드를 직접 부르면 CORS에 막힌다.
+  # 이 경로로 호출하면 Next 서버가 NEXT_PUBLIC_API_BASE_URL로 대신 전달한다(next.config.ts rewrites).
+  API_PROXY_PATH: /backend
 
 jobs:
   build-and-deploy:
@@ -63,6 +70,7 @@ jobs:
           platforms: linux/amd64
           build-args: |
             NEXT_PUBLIC_API_BASE_URL=${{ vars.NEXT_PUBLIC_API_BASE_URL }}
+            NEXT_PUBLIC_API_PROXY_PATH=${{ env.API_PROXY_PATH }}
             NEXT_PUBLIC_SENTRY_DSN=${{ vars.NEXT_PUBLIC_SENTRY_DSN }}
             NEXT_PUBLIC_KAKAO_MAP_KEY=${{ vars.NEXT_PUBLIC_KAKAO_MAP_KEY }}
           secrets: |
@@ -73,31 +81,24 @@ jobs:
             ${{ env.IMAGE }}:${{ github.sha }}
             ${{ env.IMAGE }}:latest
 
-      - name: Check VM config
-        id: vm
-        env:
-          VM_HOST: ${{ secrets.VM_HOST }}
-        run: |
-          if [ -n "$VM_HOST" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT"; else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::VM_HOST secret이 없어 배포를 건너뜁니다. 이미지는 ${IMAGE}:${GITHUB_SHA} 로 올라갔습니다."
-          fi
-
-      - name: Deploy to VM
-        if: steps.vm.outputs.enabled == 'true'
-        uses: appleboy/ssh-action@v1
-        env:
-          TAG: ${{ github.sha }}
+      - uses: azure/login@v2
         with:
-          host: ${{ secrets.VM_HOST }}
-          username: ${{ secrets.VM_USER }}
-          key: ${{ secrets.VM_SSH_KEY }}
-          port: ${{ secrets.VM_SSH_PORT || 22 }}
-          envs: SERVICE,TAG
-          script: |
-            set -euo pipefail
-            cd ~/jamkkanjeju
-            sed -i "s/^FRONTEND_TAG=.*/FRONTEND_TAG=${TAG}/" .env
-            docker compose pull "$SERVICE"
-            docker compose up -d --wait --wait-timeout 180 "$SERVICE"
-            docker image prune -f
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # 컨테이너 이미지를 이번 커밋 태그로 바꾼다. 바꾸면 App Service가 재시작한다.
+      - name: Deploy to App Service
+        run: |
+          az webapp config container set -g "$AZURE_RESOURCE_GROUP" -n "$AZURE_WEBAPP_NAME" \
+            --container-image-name "${IMAGE}:${GITHUB_SHA}" --container-registry-url https://ghcr.io -o none
+
+      # 새 컨테이너가 응답할 때까지 최대 10분 기다린다. 끝내 안 뜨면 배포 실패로 끝낸다.
+      - name: Wait for healthy
+        run: |
+          for _ in $(seq 1 60); do
+            if curl -fsS --max-time 10 -o /dev/null "$HEALTH_URL"; then echo "healthy"; exit 0; fi
+            sleep 10
+          done
+          echo "::error::${HEALTH_URL} 가 10분 안에 응답하지 않았습니다. App Service 로그를 확인하세요."
+          exit 1
