@@ -99,5 +99,5 @@ jobs:
             cd ~/jamkkanjeju
             sed -i "s/^FRONTEND_TAG=.*/FRONTEND_TAG=${TAG}/" .env
             docker compose pull "$SERVICE"
-            docker compose up -d --wait "$SERVICE"
+            docker compose up -d --wait --wait-timeout 180 "$SERVICE"
             docker image prune -f

@@ -38,6 +38,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.server == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: server-spring
@@ -101,8 +102,10 @@ jobs:
           cache-dependency-path: server-spring/pom.xml
 
       # 로컬 compose와 같이 함수 생성 권한을 켠다(--log-bin-trust-function-creators=1 대응).
+      # 통합 테스트는 Spring context를 여러 개 캐시하고 context마다 Hikari 풀(기본 10)을 잡는다.
+      # MySQL 기본 max_connections(151)로는 부족해 "Too many connections"가 나므로 늘린다.
       - name: Configure MySQL
-        run: mysql -h 127.0.0.1 -uroot -proot_password -e "SET GLOBAL log_bin_trust_function_creators = 1;"
+        run: mysql -h 127.0.0.1 -uroot -proot_password -e "SET GLOBAL log_bin_trust_function_creators = 1; SET GLOBAL max_connections = 1000;"
 
       # 테스트가 ffmpeg 바이너리를 쓸 수 있으므로 설치해 둔다(운영 이미지에도 포함됨).
       - name: Install ffmpeg
