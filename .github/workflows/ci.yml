@@ -81,10 +81,13 @@ jobs:
       REDIS_HOST: 127.0.0.1
       REDIS_PORT: 6379
       # CI 전용 더미 값. 운영 키와 무관하다.
-      JWT_SECRET_KEY: ci-only-dummy-jwt-secret-key-ci-only-dummy-jwt-secret-key-0000
+      # JwtConfig가 Base64 디코딩 후 32바이트 이상을 요구한다. 테스트 코드(AuthIntegrationTestSupport)와 같은 키.
+      JWT_SECRET_KEY: dGVzdC1zZWNyZXQta2V5LWZvci1qd3Qtc2lnbmluZy0zMmJ5dGVzIQ==
       JWT_ACCESS_TOKEN_EXPIRATION: 30m
       JWT_REFRESH_TOKEN_EXPIRATION: 14d
       DEV_AUTH_ENABLED: 'false'
+      # BlobStorageProperties.container는 @NotBlank. compose.yaml 기본값과 같게 둔다. 연결 문자열은 비워도 기동된다.
+      AZURE_STORAGE_CONTAINER: media
       TZ: Asia/Seoul
 
     steps:
@@ -117,6 +120,10 @@ jobs:
     defaults:
       run:
         working-directory: client
+    env:
+      # client/.npmrc의 store-dir(C:/pnpm-store)는 Windows 로컬용이라 Linux에서는 client/C:/pnpm-store로 잡힌다.
+      # setup-node는 루트에서 store 경로를 계산하므로 캐시 경로가 어긋난다. env로 양쪽 경로를 같게 맞춘다.
+      npm_config_store_dir: /home/runner/.pnpm-store
 
     steps:
       - uses: actions/checkout@v5
