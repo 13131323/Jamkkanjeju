@@ -1,0 +1,110 @@
+spring:
+  application:
+    name: server-spring
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      connect-timeout: 1s
+      timeout: 1s
+      repositories:
+        enabled: false
+
+  servlet:
+    multipart:
+      # 서블릿 기본 제한 대신 이미지·오디오 공통 검증에서 각각 10MB를 적용한다.
+      max-file-size: -1
+      max-request-size: -1
+
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST}:${MYSQL_PORT}/${MYSQL_DATABASE}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Seoul&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER}
+    password: ${MYSQL_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: false
+    validate-on-migrate: true
+    clean-disabled: true
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+      naming:
+        # 엔티티/필드명(camelCase) -> 소문자 snake_case 테이블/컬럼명 (예: CultureMissionQuiz -> culture_mission_quiz)
+        physical-strategy: org.hibernate.boot.model.naming.CamelCaseToUnderscoresNamingStrategy
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+          time_zone: Asia/Seoul
+
+  sql:
+    init:
+      mode: never
+
+app:
+  location-image-cache:
+    image-ttl: 24h
+    no-image-ttl: 1h
+
+  agent:
+    token: ${AGENT_API_TOKEN:}
+
+  openai:
+    enabled: ${OPENAI_ENABLED:false}
+    api-key: ${OPENAI_API_KEY:}
+    base-url: ${OPENAI_BASE_URL:https://api.openai.com/v1}
+    image-model: ${OPENAI_IMAGE_GENERATION_MODEL:gpt-image-2}
+    connect-timeout: 5s
+    read-timeout: 120s
+
+  audio:
+    ffmpeg-path: ${FFMPEG_PATH:ffmpeg}
+
+  blob-storage:
+    connection-string: ${AZURE_STORAGE_CONNECTION_STRING:}
+    container: ${AZURE_STORAGE_CONTAINER:}
+
+  tour-api:
+    base-url: ${TOUR_API_BASE_URL:https://apis.data.go.kr/B551011/KorService2}
+    service-key: ${TOUR_API_SERVICE_KEY:}
+    mobile-os: ${TOUR_API_MOBILE_OS:ETC}
+    mobile-app: ${TOUR_API_MOBILE_APP:tour-api}
+    connect-timeout: 5s
+    read-timeout: 5s
+
+  jwt:
+    # 32바이트 이상의 키를 Base64로 인코딩한 값을 환경변수로 주입한다.
+    secret-key: ${JWT_SECRET_KEY}
+    access-token-expiration: ${JWT_ACCESS_TOKEN_EXPIRATION}
+    refresh-token-expiration: ${JWT_REFRESH_TOKEN_EXPIRATION}
+
+  dev-auth:
+    # 개발 편의용 자동 로그인. 켜면 Authorization 헤더 없이 호출할 때 아래 사용자로 인증된다.
+    # 운영에서는 절대 켜지 않는다. (기본값 false)
+    enabled: ${DEV_AUTH_ENABLED:false}
+    user-id: ${DEV_AUTH_USER_ID:1}
+    role: ${DEV_AUTH_ROLE:USER}
+
+springdoc:
+  swagger-ui:
+    path: /docs   # http://localhost:8080/docs 로 Swagger UI 접속
+
+management:
+  endpoint:
+    health:
+      show-details: always  # health 상세내용까지 항상 공개
+  endpoints:
+    web:
+      exposure:
+        include: health,info  # http://localhost:8080/actuator/health 이런식으로 사용 가능
+
+logging:
+  level:
+    org.hibernate.SQL: off
+    com.jamkkanjeju.server: debug
