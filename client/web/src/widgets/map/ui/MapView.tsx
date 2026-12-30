@@ -33,6 +33,7 @@ import { CouponModalCard } from './CouponModalCard';
 import { FilteredMissionModalCard } from './FilteredMissionModalCard';
 import { PlaceModalCard } from './PlaceModalCard';
 import { LocationCouponModal } from './LocationCouponModal';
+import { LongPressGuideToast } from './LongPressGuideToast';
 import { useBackDismiss } from '@shared/lib/backNavigation';
 
 export function MapView({ isMenuOpen, onOpenMenu }: { isMenuOpen: boolean; onOpenMenu: () => void }) {
@@ -107,6 +108,8 @@ export function MapView({ isMenuOpen, onOpenMenu }: { isMenuOpen: boolean; onOpe
   const [adminRelocatedToastId, setAdminRelocatedToastId] = useState<number | null>(null);
   const showAdminRelocatedToast = useCallback(() => setAdminRelocatedToastId(Date.now()), []);
   useAdminLongPressRelocate(map, containerRef, showAdminRelocatedToast);
+  // 지도에 들어올 때마다 다시 안내해야 해서 닫은 기록은 저장하지 않는다
+  const [isGuideClosed, setIsGuideClosed] = useState(false);
 
   // 쿠폰 사용처를 마커로 찍고 지도를 그 자리로 옮긴다. 시트만 열고 지도는 사용자 위치에 남아 있으면
   // "어디로 가라는 건지"가 화면에 없다.
@@ -246,7 +249,7 @@ export function MapView({ isMenuOpen, onOpenMenu }: { isMenuOpen: boolean; onOpe
             <PlaceFilterChips value={filter} onChange={handleFilterChange} bounds={bounds} isClustered={isClustered} />
           </div>
 
-          <div className="absolute right-4 z-10 flex items-center gap-2" style={{ top: `calc(var(--safe-area-top) + 162px)` }}>
+          <div className="absolute right-4 z-10 flex items-center gap-2" style={{ top: `calc(var(--safe-area-top) + ${isGuideClosed ? 162 : 194}px)` }}>
             <button
               type="button"
               aria-label="지도 컨트롤"
@@ -295,6 +298,8 @@ export function MapView({ isMenuOpen, onOpenMenu }: { isMenuOpen: boolean; onOpe
         />
       )}
       {adminRelocatedToastId !== null && <Toast key={adminRelocatedToastId} message="관리자 위치를 이 지점으로 옮겼어요" onDone={() => setAdminRelocatedToastId(null)} />}
+      {/* 보물찾기 지도는 앱이 헤더·장소명·진행도를 위에 덮으므로 그 아래에 띄운다 */}
+      {!isGuideClosed && <LongPressGuideToast top={isTreasureMode ? '216px' : 'calc(var(--safe-area-top) + 150px)'} onClose={() => setIsGuideClosed(true)} />}
     </div>
   );
 }
