@@ -18,6 +18,11 @@ export function exceedsLongPressTolerance(start: { x: number; y: number }, curre
   return Math.hypot(current.x - start.x, current.y - start.y) > ADMIN_LONG_PRESS_MOVE_TOLERANCE_PX;
 }
 
+/** 3초 누르기 이동을 쓸 수 있는지 판단한다. 앱 WebView 안의 관리자 세션만 해당한다 */
+export function canRelocateByLongPress(): boolean {
+  return isAppWebView() && readLoginSession()?.loginUser.role === 'ADMIN';
+}
+
 /**
  * 관리자 계정 전용: 지도의 빈 구역을 3초 누르면 그 지점을 앱에 보내 관리자 기준 위치를 옮긴다.
  *
@@ -35,7 +40,7 @@ export function useAdminLongPressRelocate(map: kakao.maps.Map | null, containerR
   useEffect(() => {
     const container = containerRef.current;
     if (!map || !container) return;
-    if (!isAppWebView() || readLoginSession()?.loginUser.role !== 'ADMIN') return;
+    if (!canRelocateByLongPress()) return;
 
     let timer: ReturnType<typeof setTimeout> | null = null;
     let start: { x: number; y: number } | null = null;
