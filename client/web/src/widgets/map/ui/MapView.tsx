@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { GuestbookWriteButton } from '@entities/guestbook';
 import { useDisplayLocation } from '@entities/location';
@@ -35,6 +35,11 @@ import { PlaceModalCard } from './PlaceModalCard';
 import { LocationCouponModal } from './LocationCouponModal';
 import { LongPressGuideToast } from './LongPressGuideToast';
 import { useBackDismiss } from '@shared/lib/backNavigation';
+import { readLoginSession } from '@shared/api/auth/session';
+
+/** 로그인 세션은 지도가 떠 있는 동안 바뀌지 않아 구독할 것이 없다 */
+const subscribeNothing = () => () => {};
+const readIsAdmin = () => readLoginSession()?.loginUser.role === 'ADMIN';
 
 export function MapView({ isMenuOpen, onOpenMenu }: { isMenuOpen: boolean; onOpenMenu: () => void }) {
   const router = useRouter();
@@ -110,6 +115,9 @@ export function MapView({ isMenuOpen, onOpenMenu }: { isMenuOpen: boolean; onOpe
   useAdminLongPressRelocate(map, containerRef, showAdminRelocatedToast);
   // 지도에 들어올 때마다 다시 안내해야 해서 닫은 기록은 저장하지 않는다
   const [isGuideClosed, setIsGuideClosed] = useState(false);
+  // 안내는 관리자 계정에만 띄운다. 세션은 브라우저에만 있어 서버 렌더는 false다
+  const isAdmin = useSyncExternalStore(subscribeNothing, readIsAdmin, () => false);
+  const isGuideVisible = isAdmin && !isGuideClosed;
 
   // 쿠폰 사용처를 마커로 찍고 지도를 그 자리로 옮긴다. 시트만 열고 지도는 사용자 위치에 남아 있으면
   // "어디로 가라는 건지"가 화면에 없다.
@@ -249,7 +257,7 @@ export function MapView({ isMenuOpen, onOpenMenu }: { isMenuOpen: boolean; onOpe
             <PlaceFilterChips value={filter} onChange={handleFilterChange} bounds={bounds} isClustered={isClustered} />
           </div>
 
-          <div className="absolute right-4 z-10 flex items-center gap-2" style={{ top: `calc(var(--safe-area-top) + ${isGuideClosed ? 162 : 194}px)` }}>
+          <div className="absolute right-4 z-10 flex items-center gap-2" style={{ top: `calc(var(--safe-area-top) + ${isGuideVisible ? 194 : 162}px)` }}>
             <button
               type="button"
               aria-label="지도 컨트롤"
@@ -299,7 +307,7 @@ export function MapView({ isMenuOpen, onOpenMenu }: { isMenuOpen: boolean; onOpe
       )}
       {adminRelocatedToastId !== null && <Toast key={adminRelocatedToastId} message="관리자 위치를 이 지점으로 옮겼어요" onDone={() => setAdminRelocatedToastId(null)} />}
       {/* 보물찾기 지도는 앱이 헤더·장소명·진행도를 위에 덮으므로 그 아래에 띄운다 */}
-      {!isGuideClosed && <LongPressGuideToast top={isTreasureMode ? '216px' : 'calc(var(--safe-area-top) + 150px)'} onClose={() => setIsGuideClosed(true)} />}
+      {isGuideVisible && <LongPressGuideToast top={isTreasureMode ? '216px' : 'calc(var(--safe-area-top) + 150px)'} onClose={() => setIsGuideClosed(true)} />}
     </div>
   );
 }
