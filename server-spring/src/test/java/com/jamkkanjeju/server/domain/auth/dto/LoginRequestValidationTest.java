@@ -94,20 +94,6 @@ class LoginRequestValidationTest {
     }
 
     @Test
-    void 골뱅이가_없는_이메일을_거부한다() {
-        LoginRequest request = new LoginRequest("user example.com", "password123!", null);
-
-        assertThat(validator.validateProperty(request, "email")).isNotEmpty();
-    }
-
-    @Test
-    void 도메인에_점이_없는_이메일을_거부한다() {
-        LoginRequest request = new LoginRequest("user@example", "password123!", null);
-
-        assertThat(validator.validateProperty(request, "email")).isNotEmpty();
-    }
-
-    @Test
     void 이백오십오자를_초과한_이메일을_거부한다() {
         LoginRequest request = new LoginRequest("a".repeat(250) + "@example.com", "password123!", null);
 
@@ -134,7 +120,7 @@ class LoginRequestValidationTest {
     }
 
     @Test
-    void 관리자_이외의_이메일이_아닌_아이디는_거부한다() {
-        assertThat(validator.validate(new LoginRequest("other", "12345678", null))).isNotEmpty();
+    void 이메일_형식이_아닌_아이디도_허용한다() {
+        assertThat(validator.validate(new LoginRequest("openapi", "12345678", null))).isEmpty();
     }
 }

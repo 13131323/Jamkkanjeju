@@ -168,8 +168,6 @@ class LoginApiIntegrationTest extends AuthIntegrationTestSupport {
     @Test
     void 요청값_검증에_실패하면_400_INVALID_REQUEST() throws Exception {
         List<String> invalidBodies = List.of(
-                loginBody("user example.com", PASSWORD, null),   // 이메일 형식 오류
-                loginBody("user@example", PASSWORD, null),       // 도메인에 점 없음
                 loginBody(EMAIL, "abc1!", null),                 // 비밀번호 8자 미만
                 loginBody(EMAIL, "pass word1!", null),           // 비밀번호 공백
                 loginBody(EMAIL, PASSWORD, "a".repeat(256)),     // deviceInfo 255자 초과

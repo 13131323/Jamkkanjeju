@@ -2,16 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { limitLoginInput, validateLoginInput } from './loginValidation';
 
 describe('로그인 입력 제약', () => {
-  it.each(['admin', ' ADMIN ', 'user@example.com', ' USER@EXAMPLE.COM '])('허용된 아이디: %s', (identifier) => {
+  it.each(['admin', 'openapi', ' USER@EXAMPLE.COM ', 'user@example'])('이메일 형식이 아닌 아이디도 허용: %s', (identifier) => {
     expect(validateLoginInput(identifier, '12345678')).toBeNull();
-  });
-
-  it.each(['admin23123', 'user', 'user@example', 'user @example.com', 'user@@example.com'])('이메일 형식 오류: %s', (identifier) => {
-    expect(validateLoginInput(identifier, '12345678')).toBe('아이디는 이메일 형식입니다');
-  });
-
-  it('아이디와 비밀번호가 모두 잘못되면 아이디만 안내한다', () => {
-    expect(validateLoginInput('invalid', '123')).toBe('아이디는 이메일 형식입니다');
   });
 
   it('7자 비밀번호를 차단하고 8자부터 64자까지 허용한다', () => {
